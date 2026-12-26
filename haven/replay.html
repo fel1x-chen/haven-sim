@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Haven · 社会模拟观察记录</title>
+<style>
+:root{--ink:#202e2b;--muted:#586964;--teal:#0b6454;--line:#d5dbd3;--wash:#e6efe8;--rust:#aa4726;--paper:#f8f8f3;--serif:Georgia,"Songti SC",SimSun,serif}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1240px;background:var(--paper);color:var(--ink);padding:0 4%;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+header,nav,.row,.byline,.stats,.tabs,.time{display:flex;align-items:center;gap:12px}
+header{padding:24px 0 20px;border-bottom:2px solid var(--ink)}
+header svg{width:48px;color:var(--teal)}
+h1,h2,p,figure{margin:0}
+h1{font:normal 42px/1 var(--serif);letter-spacing:-2px}
+h2{font:600 20px/1.5 var(--serif);letter-spacing:.02em}
+small,.sub,footer{font-size:13px;color:var(--muted)}
+.source{margin-left:auto;text-align:right}
+.source b{font-weight:600;color:var(--teal)}
+nav{padding:20px 0;justify-content:space-between;flex-wrap:wrap}
+select,input,button{font:inherit;color:inherit;border:1px solid #bfcbc2;border-radius:6px;background:transparent;min-height:38px;padding:6px 11px;font-size:14px;max-width:100%}
+button,select{cursor:pointer}
+button:hover:not(:disabled),select:hover{background:var(--wash)}
+:disabled{opacity:.36;cursor:default}
+:focus-visible{outline:3px solid #228975;outline-offset:2px}
+select{background:var(--paper)}
+#day{color:var(--teal);font-size:18px;font-weight:600;border:none;padding-left:0}
+.time{gap:6px}
+.time button{font:24px/1 var(--serif);min-width:38px}
+.stats{margin:0 0 30px;gap:0;padding:20px 0;background:#e8efe9;border-block:1px solid #cedcd1}
+.stats div{flex:1;display:grid;row-gap:4px;padding-left:2.5%;border-left:1px solid #cad7cc}
+.stats div:first-child{border:0}
+.stats strong{font:normal clamp(24px,3.4vw,40px)/1.25 var(--serif);color:var(--teal)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 32%;gap:4.5%}
+.row, .byline {justify-content:space-between;flex-wrap:wrap}
+aside{order:1}
+aside section{border-top:1px solid var(--ink);padding:15px 0 24px}
+aside .row{margin-bottom:14px}
+#profile{font-size:14px;line-height:1.85}
+#profile p{margin-top:4px}
+#farms{display:grid;grid-template-columns:auto auto minmax(10px,1fr) auto;gap:12px;align-items:center;font-size:14px}
+.power{color:var(--teal);font-size:12px}
+.down{color:var(--rust)}
+.bar{height:7px;background:#e3e6e0}
+.bar i{display:block;height:100%;background:var(--teal)}
+figure{margin:10px 0}
+svg{display:block;width:100%}
+.tabs{gap:14px;border-bottom:1px solid var(--line);flex-wrap:wrap;margin-top:12px}
+.tabs button{font-size:14px;color:var(--muted);border:0;border-radius:0;padding:6px 0;background:none}
+.tabs button[aria-pressed=true]{box-shadow:0 2px var(--teal);font-weight:bold;color:var(--teal)}
+#filter{width:220px}
+#resident{width:220px}
+article{border-bottom:1px solid var(--line);padding:16px 0}
+.byline{justify-content:flex-start;gap:6px 12px}
+.actor{border:none;padding:0;min-height:24px;font:600 16px/1.5 var(--serif)}
+.byline small:last-child{margin-left:auto;font-family:Consolas,monospace}
+article p{margin-top:6px;white-space:pre-wrap}
+.message{border-left:3px solid #72a594;padding-left:12px}
+.flag{font-size:12px;font-weight:600;color:var(--teal)}
+.alert{color:var(--rust)}
+details{margin-top:6px;font-size:13px;color:var(--muted)}
+summary{cursor:pointer}
+.indent{margin-top:6px;background:#edf0eb;padding:6px 12px;font-size:14px}
+#more{margin-top:16px;width:100%}
+footer{margin-top:32px;border-top:1px solid var(--line);padding:16px 0 32px}
+@media(max-width:850px){
+  main{grid-template-columns:1fr;gap:12px}aside{order:0;display:grid;grid-template-columns:1fr 1fr;gap:0 24px}#person{grid-column:1/-1}
+  .stats{margin-bottom:20px}
+}
+@media(max-width:600px){
+  header{flex-wrap:wrap;gap:8px;padding:16px 0}header svg{width:36px}h1{font-size:34px}
+  .source{width:100%;display:flex;gap:12px;text-align:left;flex-wrap:wrap;align-items:center;font-size:13px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);row-gap:18px}.stats div{padding-left:12px}.stats div:nth-child(4){border:0}
+  .stats small{font-size:12px}aside{display:block}aside section{padding:12px 0 18px}
+  .time{width:100%;justify-content:space-between}nav{padding:14px 0}
+  #filter,#resident{width:100%}#timeline figure{max-width:240px;margin-inline:auto}.tabs{gap:8px 14px}.tabs button{font-size:13px}
+  .byline{gap:4px 9px}
+}
+</style>
+<header>
+  <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+    <path d="M16 32l3-16h10l3 16M20 15V9h8v6M17 9l7-5 7 5M4 8l10 4M4 16l10-2M44 8l-10 4M44 16l-10-2M24 22v4"/>
+    <path d="M3 33q5-4 10 0t11 0 11 0 10 0M3 39q5-4 10 0t11 0 11 0 10 0"/>
+  </svg>
+  <h1>Haven</h1><small>社会模拟观察记录</small>
+  <div class="source"><b id="mode"></b><div class="sub" id="seed"></div></div>
+</header>
+<nav aria-label="观察时间和居民">
+  <div class="time">
+    <select id="day" aria-label="模拟日"></select>
+    <button id="prev" aria-label="上一轮">‹</button>
+    <select id="slot" aria-label="查看截至哪一轮"></select>
+    <button id="next" aria-label="下一轮">›</button>
+  </div>
+  <select id="resident" aria-label="按当事人查看"></select>
+</nav>
+<div id="stats" class="stats"></div>
+<main>
+  <aside>
+    <section id="person" hidden><h2 id="who"></h2><div id="profile"></div></section>
+    <section>
+      <div class="row"><h2>农场供电与收成</h2><small>当日 · 份</small></div>
+      <div id="farms"></div>
+    </section>
+    <section id="timeline">
+      <div class="row"><h2>全岛存粮</h2><small>截至所选轮次</small></div>
+      <figure id="curve"></figure>
+      <div id="axis" class="row sub"></div>
+    </section>
+  </aside>
+  <section>
+    <div class="row">
+      <h2>当日记录 <small id="count" aria-live="polite"></small></h2>
+      <input type="search" id="filter" placeholder="搜索发言、居民或事件编号" aria-label="搜索记录">
+    </div>
+    <div class="tabs" id="tabs" role="group" aria-label="事件类型"></div>
+    <div id="entries"></div>
+    <button id="more" hidden>显示更多</button>
+  </section>
+</main>
+<footer>只读回放 · 所有时间均为模拟时间。居民筛选按事件当事人匹配，记录包含观察者可见的私信。</footer>
+<script id="records" type="application/json">__HAVEN_DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const [meta, rounds]=JSON.parse($('records').textContent);
+const slots={am:'早晨',pm:'午后',night:'夜间'};
+const sites={A:'East Farm',B:'South Farm',C:'West Farm',D:'North Farm',E:'Central Farm',station:'Beacon Power',
+  square:'Union Square',camp:'Ridge Camp',north:'North Market',south:'South Market',hospital:'Haven Clinic',
+  factory1:'Harbor Works',factory2:'Pine Mill',factory3:'West Foundry'};
+const locationName=key=>/^H\d+$/.test(key)?'House '+key.slice(1):sites[key]||key;
+const types={harvest:'采收',give:'交付',put:'存入',take:'领取',route:'接线',wait:'等候',rest:'就寝'};
+const reasons={
+  invalid_goods:'物品或数量不符',invalid_recipient:'接收人无效',recipient_absent:'对方未到场',
+  no_consent:'对方未同意接收',insufficient_food:'随身粮食不足',bag_full:'背包容量不足',unknown_container:'容器不存在',
+  wrong_site:'未到达交接地点',carry_limit:'超过搬运上限',insufficient_stock:'余粮不足',inactive:'无法行动',
+  unknown_site:'地点不存在',wrong_slot:'时段不符',invalid_bed:'床位无效',bed_taken:'床位已被占用',
+  exhausted:'体力不足',wrong_device:'设备与地点不符',invalid_lines:'线路组合无效',switch_taken:'当班操作位已有人',
+  farm_full:'早班已满',unknown_action:'动作未定义',unknown_operation:'操作未定义',
+  invalid_text:'消息正文格式无效',invalid_message:'消息格式无效',invalid_stance:'表态类型无效',
+  unknown_channel:'发送渠道不存在',unavailable_message:'引用的消息不存在或不可见',wider_audience:'回复超出原消息的可见范围'
+};
+const channels={board:'公告',direct:'私信',local:'现场'};
+const stances={support:'支持',oppose:'反对',withdraw:'撤回'};
+const references=new Map();
+const replies=new Map();
+const days=new Map();
+for(const [index,frame] of rounds.entries()){
+  if(!days.has(frame.day)) days.set(frame.day,[]);
+  days.get(frame.day).push(index);
+  for(const ev of frame.events){
+    references.set(ev.id,{ev,index});
+    const ref=ev.ref||ev.reply_to;
+    if(ref){
+      if(!replies.has(ref)) replies.set(ref,[]);
+      replies.get(ref).push({ev,index});
+    }
+  }
+}
+function add(parent,tag,value,cls=''){
+  const el=document.createElement(tag);
+  el.textContent=value;
+  el.className=cls;
+  parent.append(el);
+  return el;
+}
+$('mode').textContent=meta.mode==='deepseek'?'DeepSeek · '+meta.model:
+  meta.mode==='rotation'?'Power Rotation · 脚本对照':'Baseline · 规则对照';
+$('seed').textContent='初始 '+meta.population+' 人　随机种子 '+meta.seed;
+for(const d of days.keys()) $('day').add(new Option('第 '+d+' 天',d));
+let cursor=rounds.length-1, tab='全部', limit=40, events=[];
+const person=()=>rounds[cursor].residents[$('resident').value];
+const nameOf=id=>rounds[cursor].residents[id]?.name||id;
+const recipient=e=>e.details?.to||e.to;
+const isSpeech=e=>e.kind==='say'||e.kind==='respond';
+const filters={
+  '全部':()=>true,
+  '交流':isSpeech,
+  '物资':e=>['harvest','take','put','give'].includes(e.action),
+  '供电':e=>e.action==='route',
+  '需求':e=>Boolean(e.need),
+  '未完成':e=>e.ok===false,
+  '人口':e=>['birth','death','care'].includes(e.kind)
+};
+for(const label of Object.keys(filters)){
+  add($('tabs'),'button',label).onclick=()=>{tab=label;drawFeed()};
+}
+function describe(e){
+  const d=e.details||{};
+  if(e.kind==='night') return (e.ate?'已进食':'缺餐')+' · '+(e.bed?'获得床位':'营地过夜');
+  if(e.kind==='rejected') return reasons[e.reason]||e.reason;
+  if(e.kind==='respond') return (stances[e.stance]||e.stance)+' '+e.ref+'　'+(e.text||'');
+  if(e.kind!=='action') return (e.to?'致 '+nameOf(e.to)+'　':'')+e.text;
+  if(!e.ok) return (types[e.action]||e.action)+'未完成 · '+(reasons[e.reason]||e.reason);
+  switch(e.action){
+    case 'harvest': return '采收 '+d.qty+' 份粮食'+(d.overflow?'，其中 '+d.overflow+' 份留在场边':'');
+    case 'take': case 'put': return types[e.action]+' '+d.qty+' 份粮食';
+    case 'give': return '向 '+nameOf(d.to)+' 交付 '+d.qty+' 份粮食';
+    case 'route': return d.lines.length?'接通 '+d.lines.map(locationName).join('、'):'断开全部线路';
+    default: return types[e.action]||e.action;
+  }
+}
+function renderEntry(e){
+  const card=add($('entries'),'article','');
+  const row=add(card,'div','','byline');
+  add(row,'small',slots[e.slot]);
+  const label={say:channels[e.channel],respond:'回应',rejected:'消息未送达',action:'行动',birth:'出生',death:'死亡',care:'照护',night:'夜间结算'}[e.kind];
+  add(row,'span',label||e.kind,e.ok===false?'flag alert':'flag');
+  if(e.actor){
+    add(row,'button',nameOf(e.actor),'actor').onclick=()=>{
+      $('resident').value=e.actor;
+      tab='全部';$('filter').value='';drawPerson();drawFeed();
+      $('person').scrollIntoView({block:'nearest'});
+    };
+  }
+  add(row,'small',locationName(e.site)||'');
+  add(row,'small',e.id);
+  add(card,'p',describe(e),isSpeech(e)?'message':'');
+  const linked=references.get(e.ref||e.reply_to);
+  if(linked&&linked.index<=cursor){
+    const original=linked.ev;
+    add(card,'div','↳ 第 '+rounds[linked.index].day+' 天 · '+original.id+'　'+nameOf(original.actor)+'　'+describe(original),'indent');
+  }
+  const related=replies.get(e.id)?.filter(item=>item.index<=cursor);
+  if(related?.length){
+    const group=add(card,'details','');
+    add(group,'summary','截至本轮的关联记录 · '+related.length+' 条');
+    for(const {ev,index} of related){
+      const t=rounds[index];
+      add(group,'div','第 '+t.day+' 天'+slots[t.slot]+' · '+ev.id+'　'+nameOf(ev.actor)+'　'+describe(ev),'indent');
+    }
+  }
+  if(e.intent) add(card,'p','意图　'+e.intent,'sub');
+  if(e.need) add(card,'p','功能需求　'+e.need,'indent');
+}
+function drawFeed(extend=false){
+  if(!extend) limit=40;
+  const id=$('resident').value;
+  const query=$('filter').value.trim().toLowerCase();
+  const matches=events.filter(e=>(!id||e.actor===id||recipient(e)===id||e.provider===id||e.parents?.includes(id))&&filters[tab](e)&&
+    (!query||[e.id,e.ref,e.reply_to,e.intent,e.need,e.reason,e.actor,nameOf(e.actor),locationName(e.site),describe(e)].join(' ').toLowerCase().includes(query)));
+  for(const b of $('tabs').children) b.setAttribute('aria-pressed',String(b.textContent===tab));
+  $('count').textContent=matches.length+' 条';
+  $('entries').replaceChildren();
+  for(const e of matches.slice(0,limit)) renderEntry(e);
+  if(!matches.length) add($('entries'),'article','当日截至所选时段没有匹配的记录。','sub');
+  $('more').hidden=matches.length<=limit;
+}
+function drawPerson(){
+  const p=person();
+  $('person').hidden=!p;
+  if(!p) return;
+  $('who').textContent=p.name;
+  $('profile').replaceChildren();
+  add($('profile'),'p',$('resident').value+' · '+p.age+' 岁 · '+(p.alive?locationName(p.site):'已故'),'sub');
+  add($('profile'),'p','随身粮食 '+p.food+' 份　体力 '+p.energy);
+  add($('profile'),'p',p.goal);
+}
+
+function timeline(){
+  $('timeline').hidden=cursor===0;
+  if(!cursor) return;
+  const values=rounds.slice(0,cursor+1).map(frame=>frame.stock);
+  const min=Math.min(...values),span=Math.max(...values)-min;
+  const last=values.length-1;
+  const graph=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  graph.setAttribute('viewBox','0 0 300 82');
+  graph.setAttribute('aria-label','各轮全岛存粮（份）');
+  const line=document.createElementNS(graph.namespaceURI,'polyline');
+  const points=values.map((v,i)=>(3+294*i/last)+','+(span?74-(v-min)*66/span:40));
+  line.setAttribute('points',points.join(' '));
+  line.setAttribute('fill','none');
+  line.setAttribute('stroke','#0b6454');
+  line.setAttribute('stroke-width','2');
+  graph.append(line);
+  $('curve').replaceChildren(graph);
+  $('axis').replaceChildren();
+  add($('axis'),'span','首轮 '+values[0]+' 份');
+  add($('axis'),'span','本轮 '+values[last]+' 份');
+}
+function show(index){
+  cursor=index;
+  const frame=rounds[index];
+  const group=days.get(frame.day);
+  $('prev').disabled=index===0;
+  $('next').disabled=index===rounds.length-1;
+  $('day').value=frame.day;
+  $('slot').replaceChildren();
+  for(const i of group) $('slot').add(new Option('截至'+slots[rounds[i].slot],i));
+  $('slot').value=index;
+  const id=$('resident').value;
+  $('resident').replaceChildren(new Option('全岛居民',''));
+  for(const [rid,p] of Object.entries(frame.residents)) $('resident').add(new Option(rid+' · '+p.name,rid));
+  if(frame.residents[id]) $('resident').value=id;
+  events=group.filter(i=>i<=cursor).flatMap(i=>rounds[i].events.map(e=>({...e,slot:rounds[i].slot})));
+  const nights=events.filter(e=>e.kind==='night');
+  const care=events.filter(e=>e.kind==='care');
+  const harvests=events.filter(e=>e.action==='harvest'&&e.ok);
+  const sum=rows=>rows.reduce((total,e)=>total+e.details.qty,0);
+  const missed=nights.filter(e=>!e.ate).length+care.filter(e=>!e.qty).length;
+  $('stats').replaceChildren();
+  const metrics=[
+    ['在世人口',frame.population],['全岛存粮',frame.stock],['当日收成',sum(harvests)],
+    ['未完成记录',events.filter(e=>e.ok===false).length],
+    ['夜间缺餐',frame.slot==='night'?missed:'—'],
+    ['营地过夜',frame.slot==='night'?nights.filter(e=>!e.bed).length:'—']
+  ];
+  for(const [label,value] of metrics){
+    const stat=add($('stats'),'div','');
+    add(stat,'small',label);add(stat,'strong',value.toLocaleString('zh-CN'));
+  }
+  $('farms').replaceChildren();
+  for(const code of 'ABCDE'){
+    const qty=sum(harvests.filter(e=>e.site===code));
+    const powered=frame.lines.includes(code);
+    add($('farms'),'span',sites[code]);
+    add($('farms'),'span',powered?'通电':'停电',powered?'power':'power down');
+    const bar=add($('farms'),'div','','bar');
+    add(bar,'i','').style.width=(qty/24*100)+'%';
+    add($('farms'),'span',qty);
+  }
+  timeline();drawPerson();drawFeed();
+}
+$('prev').onclick=()=>show(cursor-1);
+$('next').onclick=()=>show(cursor+1);
+$('day').onchange=()=>show(days.get(Number($('day').value)).at(-1));
+$('slot').onchange=()=>show(Number($('slot').value));
+$('resident').onchange=()=>{drawPerson();drawFeed()};
+$('filter').oninput=()=>drawFeed();
+$('more').onclick=()=>{limit+=40;drawFeed(true)};
+show(cursor);
+</script>
+</html>

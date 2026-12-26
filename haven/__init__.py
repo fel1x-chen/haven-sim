@@ -1,0 +1,1 @@
+"""Haven Island social simulator."""

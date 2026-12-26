@@ -1,0 +1,190 @@
+"""Physical outcomes for a single simultaneous round on Haven Island."""
+
+from collections import Counter
+
+
+def farms(world: dict) -> list[str]:
+    return [site for site in "ABCDE" if site in world["stores"]]
+
+
+def sites(world: dict) -> set[str]:
+    return {
+        "square", "station", "north", "south", "camp", "hospital",
+        "factory1", "factory2", "factory3", *farms(world),
+        *(f"H{n:02}" for n in range(1, world["beds"] + 1)),
+    }
+
+
+def _transfer(world, intents, actor, action, stock, carried):
+    people = world["residents"]
+    person = people[actor]
+    stores = world["stores"]
+    kind, qty = action["type"], action.get("qty")
+    if action.get("item") != "food" or type(qty) is not int or qty <= 0:
+        return "invalid_goods"
+
+    if kind == "give":
+        target = action.get("to")
+        if not isinstance(target, str) or target == actor or target not in intents:
+            return "invalid_recipient"
+        recipient = people[target]
+        if not recipient["alive"] or recipient["site"] != person["site"]:
+            return "recipient_absent"
+        allowed = intents[target].get("receive_from")
+        if not isinstance(allowed, list) or actor not in allowed:
+            return "no_consent"
+        if carried[actor] < qty:
+            return "insufficient_food"
+        if recipient["food"] + qty > 12:
+            return "bag_full"
+        person["food"] -= qty
+        recipient["food"] += qty
+        return ""
+
+    box = action.get("container")
+    if not isinstance(box, str) or box not in stores:
+        return "unknown_container"
+    if world.get("store_sites", {}).get(box, box) != person["site"]:
+        return "wrong_site"
+    if qty > 6:
+        return "carry_limit"
+    if kind == "take":
+        if stock[box] < qty:
+            return "insufficient_stock"
+        if person["food"] + qty > 12:
+            return "bag_full"
+        stock[box] -= qty
+        stores[box] -= qty
+        person["food"] += qty
+    else:
+        if carried[actor] < qty:
+            return "insufficient_food"
+        stores[box] += qty
+        person["food"] -= qty
+    return ""
+
+
+def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
+    """Apply one round, resolving contention by the supplied order alone."""
+    if len(order) != len(intents) or set(order) != intents.keys():
+        raise ValueError("Order must contain each active resident exactly once")
+    people = world["residents"]
+    slot = world["slot"]
+    if slot == "am":
+        world["lines"] = []
+
+    # New deposits, spilled harvests and incoming gifts cannot be spent this round.
+    stock = world["stores"].copy()
+    carried = {actor: people[actor]["food"] for actor in order}
+    destinations = sites(world)
+    fields = farms(world)
+    events = []
+    workers = Counter()
+    beds = set()
+    staffed = False
+    transfers = []
+    harvests = []
+
+    for actor in order:
+        person = people[actor]
+        intent = intents[actor]
+        site, action = intent.get("site"), intent.get("action")
+        kind = action.get("type") if isinstance(action, dict) else None
+        event = {
+            "kind": "action", "actor": actor, "site": person["site"],
+            "action": kind if isinstance(kind, str) else "invalid",
+            "reason": "", "details": {},
+        }
+        events.append(event)
+        if not person["alive"]:
+            event["reason"] = "inactive"
+            continue
+        if not isinstance(site, str) or site not in destinations:
+            event["reason"] = "unknown_site"
+            continue
+        person["site"] = event["site"] = site
+        if kind == "wait":
+            continue
+        if kind in ("take", "put", "give"):
+            transfers.append(event)
+        elif kind == "rest":
+            if slot != "night":
+                event["reason"] = "wrong_slot"
+            elif not site.startswith("H") or action.get("bed") != site:
+                event["reason"] = "invalid_bed"
+            elif site in beds:
+                event["reason"] = "bed_taken"
+            else:
+                beds.add(site)
+                event["details"] = {"bed": site}
+        elif kind == "use":
+            device, operation = action.get("device"), action.get("operation")
+            if operation not in ("route", "harvest"):
+                event["reason"] = "unknown_operation"
+                continue
+            event["action"] = operation
+            if slot != "am":
+                event["reason"] = "wrong_slot"
+            elif person["energy"] < 10:
+                event["reason"] = "exhausted"
+            elif operation == "route":
+                args = action.get("args")
+                lines = args.get("lines") if isinstance(args, dict) else None
+                if site != "station" or device != "switch":
+                    event["reason"] = "wrong_device"
+                elif (not isinstance(lines, list) or len(lines) > world["capacity"]
+                      or not all(line in fields for line in lines) or len(set(lines)) != len(lines)):
+                    event["reason"] = "invalid_lines"
+                elif staffed:
+                    event["reason"] = "switch_taken"
+                else:
+                    staffed = True
+                    world["lines"] = lines.copy()
+                    event["details"] = {"lines": lines.copy()}
+            elif site not in fields or device != site:
+                event["reason"] = "wrong_device"
+            elif workers[site] >= 4:
+                event["reason"] = "farm_full"
+            else:
+                workers[site] += 1
+                harvests.append(event)
+            if not event["reason"]:
+                person["energy"] -= 10
+        else:
+            event["reason"] = "unknown_action"
+
+    for event in harvests:
+        site = event["site"]
+        person = people[event["actor"]]
+        qty = 6 if site in world["lines"] else 4
+        overflow = max(0, person["food"] + qty - 12)
+        person["food"] += qty - overflow
+        world["stores"][site] += overflow
+        event["details"] = {"qty": qty, "overflow": overflow}
+
+    for event in transfers:
+        actor = event["actor"]
+        action = intents[actor]["action"]
+        event["reason"] = _transfer(world, intents, actor, action, stock, carried)
+        keys = ("to", "qty") if action["type"] == "give" else ("container", "qty")
+        event["details"] = {key: action.get(key) for key in keys}
+
+    nights = []
+    for event in events:
+        event["ok"] = not event["reason"]
+        actor = event["actor"]
+        person = people[actor]
+        if slot != "night" or not person["alive"]:
+            continue
+        bed = event["action"] == "rest" and event["ok"]
+        if not bed:
+            person["site"] = "camp"
+        ate = person["food"] > 0
+        if ate:
+            person["food"] -= 1
+        person["days_hungry"] = 0 if ate else person.get("days_hungry", 0) + 1
+        energy = person["energy"] + (15 if bed else 5) - (0 if ate else 15)
+        person["energy"] = min(100, max(0, energy))
+        nights.append({"kind": "night", "actor": actor, "site": person["site"],
+                       "ate": ate, "bed": bed})
+    return events + nights
