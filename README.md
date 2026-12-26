@@ -56,10 +56,10 @@ To use a local model, start an OpenAI-compatible server on `127.0.0.1` with JSON
 llama-server -m Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -a haven-qwen -c 12288 -ngl 99 -np 1 --cors-origins localhost
 ```
 
-For [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF), the following configuration uses a quantized attention cache and disables thinking. Use `--local-model haven-8b` in the simulation command.
+For [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF), this configuration uses a quantized attention cache and disables thinking. On an 8 GB RTX 3070 Ti Laptop GPU with Vulkan, offloading 32 layers kept shared memory usage low. Use `--local-model haven-8b` in the simulation command.
 
 ```sh
-llama-server -m Qwen3-8B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -a haven-8b -c 8192 -ngl 99 -np 1 -fa on -ctk q8_0 -ctv q8_0 --reasoning off --cors-origins localhost
+llama-server -m Qwen3-8B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -a haven-8b -c 8192 -ngl 32 -b 1024 -ub 512 -np 1 -fa on -ctk q8_0 -ctv q8_0 --reasoning off --cache-ram 0 --no-cache-idle-slots --no-ui --cors-origins localhost
 ```
 
 The first run below stays entirely local and needs no API key. The second uses the seed to select two of twenty residents for local inference. The other eighteen and the daily newspaper use DeepSeek and require `DEEPSEEK_API_KEY`.
