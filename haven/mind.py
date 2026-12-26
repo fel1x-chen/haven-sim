@@ -51,25 +51,60 @@ def receipt(world, actor, ref):
     past = person.get("episodes", []) if world.get("long_memory", True) else []
     for e in chain(person.get("memory", []), reversed(past)):
         if (e["id"] == ref and e["actor"] == actor and e["kind"] == "action" and e["ok"]
-                and e["action"] in ("route", "harvest", "give", "take", "put", "handle", "make")):
+                and e["action"] in ("route", "harvest", "give", "take", "put", "handle", "make", "build")):
             return {k: e[k] for k in ("id", "day", "slot", "actor", "site", "action", "details")}
 
 
 def evidence(view):
     """Only index what reached this resident. A quoted event number grants no access."""
     records = {}
-    for key in ("memory", "experiences", "trials", "reminders", "bulletin"):
+    for key in ("memory", "experiences", "trials", "reminders", "bulletin", "examples"):
         for e in view.get(key, []):
             records[e["id"]] = e
             if "onsite" in e:
                 action = e["onsite"]
-                records.setdefault(action["id"], action | {"actor": e["actor"], "origin": "witness"})
+                witnessed = {k: e[k] for k in ("actor", "day", "hour") if k in e}
+                records.setdefault(action["id"], action | witnessed | {"origin": "witness"})
             if "proof" in e:
                 proof = e["proof"]
                 records.setdefault(proof["id"], proof | {"origin": "receipt", "ok": True})
     for r in view.get("results", []):
         records.setdefault(r["id"], r | {"actor": view["self"]["id"], "origin": "personal", "ok": "reason" not in r})
+    for example in [e["learning"]["example"] for e in records.values() if "learning" in e]:
+        records.setdefault(example["id"], example)
     return records
+
+
+def _outcome(event):
+    result = {k: event[k] for k in ("action", "site", "ok")}
+    if event["ok"]:
+        fields = ("operation", "name", "item", "parts", "used", "energy", "qty", "overflow", "lines",
+                  "container", "food", "device", "pack", "device_food", "product", "id", "materials",
+                  "work", "tool", "aid", "base_energy", "complete", "required")
+        details = {k: v for k, v in event.get("details", {}).items() if k in fields}
+        if details:
+            result["details"] = details
+    return result
+
+
+def example_for(record, actor):
+    if record["actor"] == actor or record["origin"] not in ("witness", "personal", "receipt"):
+        return
+    if record.get("action") not in ("make", "build", "handle", "invoke", "use", "harvest", "route",
+                                    "give", "take", "put", "rest"):
+        return
+    source = {k: record[k] for k in ("id", "actor", "origin", "kind", "day", "hour", "slot") if k in record}
+    return source | _outcome(record)
+
+
+def learning(view, ref, event):
+    """Pair a visible example with the learner's independent, settled attempt."""
+    record = evidence(view).get(ref) if isinstance(ref, str) else None
+    if record and (example := example_for(record, view["self"]["id"])):
+        trial = _outcome(event)
+        if event.get("reason"):
+            trial["reason"] = event["reason"]
+        return {"example": example, "trial": trial}
 
 
 def transmission(world, view, ref, audience):
@@ -153,13 +188,13 @@ def reflect(world, actor, idea, view):
 
 def personal_action(person, record, decision):
     """Keep expectations and unsuccessful attempts out of witness accounts and receipts."""
-    private = {}
+    private = {"learning": record["learning"]} if "learning" in record else {}
     if "expect" in decision:
         private["expect"] = decision["expect"]
     if not record["ok"] and isinstance(decision.get("action"), dict):
         action = decision["action"]
         fields = ("operation", "item", "to", "qty", "device", "container", "bed", "name", "materials",
-                  "items", "args", "id", "resident", "right", "text", "until", "due", "pack")
+                  "items", "args", "id", "resident", "right", "text", "until", "due", "pack", "tool", "aid")
         attempt = {k: action[k] for k in fields if k in action and k not in record["details"]}
         if attempt:
             private["attempt"] = attempt
@@ -276,7 +311,7 @@ def _practice(person, actor, recalled):
 
     def operation(e):
         kind = e["action"]
-        if kind in ("handle", "use", "invoke", "exchange", "record"):
+        if kind in ("handle", "use", "invoke", "exchange", "record", "build"):
             args = parameters(e)
             return kind, args.get("operation"), args.get("name") if kind == "invoke" else None
         return kind
@@ -311,6 +346,30 @@ def _practice(person, actor, recalled):
                             "examples": [e["id"] for e in examples]}
     if trials:
         recalled["trials"] = trials
+
+
+def _examples(person, actor, recalled):
+    """Recover distinct methods from old observations without displacing personal trials."""
+    def method(e):
+        d = e.get("details", {})
+        return (e["action"], e["site"], e["ok"], d.get("operation"), d.get("name"), d.get("qty"),
+                d.get("energy"), tuple(sorted(d.get("parts", {}).items())), tuple(d.get("lines", [])))
+
+    visible = evidence({"self": {"id": actor}, "memory": person.get("memory", []),
+                        "results": person.get("results", []), **recalled})
+    shown = {method(e) for e in visible.values() if example_for(e, actor)}
+    recent = {e["action"] for e in person.get("results", [])[-3:]}
+    candidates = {}
+    for record in reversed(evidence({"memory": person.get("episodes", [])}).values()):
+        score = (record.get("action") in recent, record.get("site") == person["site"])
+        if not any(score) or record["id"] in visible or not (example := example_for(record, actor)):
+            continue
+        key = method(example)
+        if key not in shown and (key not in candidates or score > candidates[key][0]):
+            candidates[key] = score, example
+    if candidates:
+        ranked = sorted(candidates.values(), key=lambda pair: pair[0], reverse=True)
+        recalled["examples"] = [example for _, example in ranked[:2]]
 
 
 def recall(world, actor, nearby):
@@ -370,6 +429,8 @@ def recall(world, actor, nearby):
         def rank(e):
             people = _people(e) - {actor}
             ids = {e["id"]} | {e[k]["id"] for k in ("onsite", "proof") if k in e}
+            if "learning" in e:
+                ids.add(e["learning"]["example"]["id"])
             exchange = e.get("action") in ("give", "handle") and actor in _people(e) and e.get("ok", False)
             return (matches(e, ids), bool(ids & linked), bool(people & focus), exchange, bool(people & here),
                     bool(people & relevant), e.get("site") == person["site"], e.get("action") in topics)
@@ -394,6 +455,8 @@ def recall(world, actor, nearby):
         result["experiences"] = recalled
         relevant.update(e["actor"] for e in recalled)
         _practice(person, actor, result)
+        if world.get("learning"):
+            _examples(person, actor, result)
     if world.get("relationships", True):
         ranked = sorted(contacts.keys() & relevant, key=lambda rid: (rid in focus, rid in here,
                         contacts[rid]["last_day"], abs(contacts[rid]["trust"]), rid), reverse=True)
@@ -404,9 +467,13 @@ def recall(world, actor, nearby):
 def audit(view):
     """Exact identifiers supplied to the model. Never regenerate these from a later snapshot."""
     result = {"nearby": list(view["nearby"])}
-    for field in ("memory", "experiences", "trials", "reminders", "journal", "bulletin", "results"):
+    for field in ("memory", "experiences", "trials", "reminders", "journal", "bulletin", "results", "examples"):
         if view.get(field):
             result[field] = [e["id"] for e in view[field]]
+    linked = [e["learning"]["example"]["id"] for key in ("memory", "experiences", "trials", "results")
+              for e in view.get(key, []) if "learning" in e]
+    if linked:
+        result["examples"] = list(dict.fromkeys(result.get("examples", []) + linked))
     if "practice" in view:
         result["practice"] = view["practice"]
     for field in ("onsite", "proof"):

@@ -56,6 +56,12 @@ To use a local model, start an OpenAI-compatible server on `127.0.0.1` with JSON
 llama-server -m Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -a haven-qwen -c 12288 -ngl 99 -np 1 --cors-origins localhost
 ```
 
+For [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF), the following configuration uses a quantized attention cache and disables thinking. Use `--local-model haven-8b` in the simulation command.
+
+```sh
+llama-server -m Qwen3-8B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -a haven-8b -c 8192 -ngl 99 -np 1 -fa on -ctk q8_0 -ctv q8_0 --reasoning off --cors-origins localhost
+```
+
 The first run below stays entirely local and needs no API key. The second uses the seed to select two of twenty residents for local inference. The other eighteen and the daily newspaper use DeepSeek and require `DEEPSEEK_API_KEY`.
 
 ```sh
@@ -96,6 +102,14 @@ The population can change. Two adults who each choose the other as a co-parent m
 Residents can make proposals, mislead others or believe a rumor. A local listener sees the speaker's observable action outcome from the same round, including failed attempts. A speaker can attach a verified receipt with `message.proof` to show the audience one of their own earlier successful physical operations.
 
 With `message.source`, residents can cite an observed action, quote a message within its original audience or share a journal entry. Each retelling preserves the source ID and a count of how many times the story has been passed on. Listeners can question the claim, test it themselves or pass on a different interpretation. Repetition alone never verifies a claim.
+
+### Practice, observation and shared work
+
+New worlds track successful practice separately for harvesting, routing power, making objects and assembly work. Practice gradually lowers energy costs. Failed attempts remain available for reflection. Older archives retain their original costs.
+
+Residents can ask questions, demonstrate a method, or share a receipt. An optional `learn_from` links a witnessed action or a verified receipt to a resident's own attempt. The resident sees both outcomes in private and can change any part of the method. The replay shows the link in both directions. A reference alone cannot establish that the method worked or that someone learned it.
+
+With `build`, anyone can start an installation at a site, choose a name and specify 2–24 units of wood, metal or fiber in any combination. Anyone can contribute a matching empty object or supply labor. A held tool lets a worker fit up to two units per action. Starting the next round, anyone at that site can cite the completed installation as `aid` to save energy on production. Larger installations take more work and save more energy. Dismantling returns the installed materials to the site. Residents choose whether to work alone, specialize, collaborate or ignore the project.
 
 ### Trade and shared rules
 

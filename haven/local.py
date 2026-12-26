@@ -1,5 +1,7 @@
 """Constrain a local decoder to the wire format. Settlement stays in the engine."""
 
+from . import mind
+
 
 def _object(required, **optional):
     return {"type": "object", "properties": required | optional,
@@ -22,25 +24,27 @@ def _review(payload):
         for verdict, goal in (("keep", {}), ("revise", aims))]}
 
 
-def _action(sites):
+def _action(view):
+    learning = "effort" in view
     text = {"type": "string", "minLength": 1}
     number = {"type": "integer"}
     strings = {"type": "array", "items": text}
     data = {"type": "object", "additionalProperties": True}
-    site = {"enum": sites}
+    site = {"enum": view["sites"]}
 
     def action(kind, **fields):
         return _object({"type": {"const": kind}, **fields})
 
     food = {"item": {"const": "food"}, "qty": number}
     parts = {"materials": data, "items": strings}
+    aid = {"aid": text} if learning else {}
     operation = {"operation": text}
     act = {"anyOf": [
         action("wait"), _object({"type": {"const": "rest"}}, bed=text),
         action("take", container=text, **food), action("put", container=text, **food),
         action("give", to=text, **food),
-        _object({"type": {"const": "use"}, **operation, "device": text}, args=data),
-        _object({"type": {"const": "make"}, "name": text}, **parts),
+        _object({"type": {"const": "use"}, **operation, "device": text}, args=data, **aid),
+        _object({"type": {"const": "make"}, "name": text}, **parts, **aid),
         _object({"type": {"const": "handle"}, "item": text, **operation}, to=text, qty=number),
         _object({"type": {"const": "exchange"}, "operation": {"const": "offer"},
                  "to": text, "item": text, "qty": number, "until": number}, due=number),
@@ -56,8 +60,24 @@ def _action(sites):
     ]}
     core = {"site": site, "action": act}
     options = {"expect": text, "message": data, "receive_from": strings,
-               "co_parent": {"type": ["string", "null"]}, "need": text, "ref": text}
+               "co_parent": {"type": ["string", "null"]}, "need": text}
+    records = mind.evidence(view)
+    refs = list(records) + [n["id"] for n in view.get("journal", []) if n["id"] not in records]
+    if refs:
+        options["ref"] = {"enum": refs}
+    if learning:
+        act["anyOf"].extend([
+            action("build", operation={"const": "start"}, name=text, materials=data),
+            action("build", operation={"const": "add"}, id=text, item=text),
+            _object({"type": {"const": "build"}, "operation": {"const": "work"}, "id": text},
+                    tool=text, **aid),
+            action("build", operation={"const": "dismantle"}, id=text),
+        ])
     future = _object(core, intent=text, **options)
+    if learning:
+        examples = [k for k, e in records.items() if mind.example_for(e, view["self"]["id"])]
+        if examples:
+            options["learn_from"] = {"enum": examples}
     return _object({"intent": text, **core}, **options,
                    plan={"type": "array", "items": future, "maxItems": 6},
                    after=number, watch=text, watch_board=text, repeat=number,
@@ -65,5 +85,5 @@ def _action(sites):
 
 
 def response_format(payload):
-    schema = _action(payload["sites"]) if "sites" in payload else _review(payload)
+    schema = _action(payload) if "sites" in payload else _review(payload)
     return {"type": "json_schema", "json_schema": {"name": "decision", "schema": schema}}

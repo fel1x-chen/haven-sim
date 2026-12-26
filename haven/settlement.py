@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from . import commons, exchange, extensions, objects
+from . import assembly, commons, exchange, extensions, objects, skills
 from .rules import RuleError
 
 
@@ -94,6 +94,9 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
     locked = set()
     changed_records = set()
     jobs = []
+    learning = world.get("learning")
+    # An installation can help throughout its last round, starting one round after completion.
+    aids = {key: p for key, p in world.get("assemblies", {}).items() if p["complete"]}
 
     for actor in order:
         person = people[actor]
@@ -115,8 +118,16 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         person["site"] = event["site"] = site
         if kind == "wait":
             continue
-        if kind in ("invoke", "make", "handle", "record"):
-            jobs.append(event)
+        aid = None
+        if learning and isinstance(action, dict) and "aid" in action:
+            if isinstance(action["aid"], str):
+                aid = aids.get(action["aid"])
+            if (not aid or aid["site"] != site
+                    or not (kind in ("use", "make") or kind == "build" and action.get("operation") == "work")):
+                event["reason"] = "unavailable_aid"
+                continue
+        if kind in ("invoke", "make", "handle", "record") or (kind == "build" and learning):
+            jobs.append((event, aid))
         elif kind == "exchange":
             exchanges.append(event)
         elif kind in ("take", "put", "give"):
@@ -138,9 +149,10 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
                 event["details"] = {"device": device, "operation": operation}
                 continue
             event["action"] = operation
+            cost = skills.cost(world, actor, operation, 10, aid)
             if slot != "am":
                 event["reason"] = "wrong_slot"
-            elif person["energy"] < 10:
+            elif person["energy"] < cost:
                 event["reason"] = "exhausted"
             elif operation == "route":
                 args = action.get("args")
@@ -164,7 +176,11 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
                 workers[site] += 1
                 harvests.append(event)
             if not event["reason"]:
-                person["energy"] -= 10
+                person["energy"] -= cost
+                if learning:
+                    event["details"].update(energy=cost, base_energy=10)
+                    if "aid" in action:
+                        event["details"]["aid"] = action["aid"]
         else:
             event["reason"] = "unknown_action"
 
@@ -184,14 +200,16 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         overflow = max(0, person["food"] + qty - 12)
         person["food"] += qty - overflow
         world["stores"][site] += overflow
-        event["details"] = {"qty": qty, "overflow": overflow}
+        event["details"].update(qty=qty, overflow=overflow)
 
-    for event in jobs:
+    for event, aid in jobs:
         actor = event["actor"]
         action = intents[actor]["action"]
         try:
             if event["action"] == "make":
-                event["details"] = objects.make(world, actor, action, action.get("name"), available, locked)
+                event["details"] = objects.make(world, actor, action, action.get("name"), available, locked, aid=aid)
+            elif event["action"] == "build":
+                event["details"] = assembly.apply(world, actor, action, locked, aid=aid)
             elif event["action"] == "handle":
                 event["details"] = objects.handle(world, actor, action, intents, locked)
             elif event["action"] == "record":
@@ -218,6 +236,8 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         event["ok"] = not event["reason"]
         actor = event["actor"]
         person = people[actor]
+        if learning and event["ok"]:
+            skills.practice(person, event)
         if slot != "night" or not person["alive"]:
             continue
         bed = event["action"] == "rest" and event["ok"]

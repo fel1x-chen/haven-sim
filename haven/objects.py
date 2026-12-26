@@ -3,6 +3,7 @@
 from collections import Counter
 import re
 
+from . import assembly, skills
 from .rules import RuleError
 
 
@@ -14,7 +15,7 @@ def workshops(population):
 
 
 def matter(world):
-    total = Counter()
+    total = assembly.matter(world)
     for quantity in world.get("materials", {}).values():
         total.update(quantity)
     for obj in world.get("objects", {}).values():
@@ -24,13 +25,16 @@ def matter(world):
 
 def visible(world, actor):
     site = world["residents"][actor]["site"]
-    return {
+    view = {
         "workshops": list(world["materials"]),
         "materials_here": world["materials"].get(site, {}),
         "carried_weight": _load(world, actor),
         "objects": {key: item for key, item in world["objects"].items()
                     if item["holder"] == actor or item["site"] == site},
     }
+    if projects := assembly.visible(world, actor):
+        view["assemblies"] = projects
+    return view
 
 
 def _require(condition, code):
@@ -63,7 +67,7 @@ def device(world, actor, key, tool, supplied, locked):
     return obj
 
 
-def make(world, actor, action, name, available, locked, tool=None):
+def make(world, actor, action, name, available, locked, tool=None, *, aid=None):
     _require(isinstance(name, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]{0,47}", name),
              "invalid_item_name")
     person = world["residents"][actor]
@@ -80,7 +84,8 @@ def make(world, actor, action, name, available, locked, tool=None):
         recipe.update(obj["parts"])
     _require(recipe, "missing_materials")
     _require(_load(world, actor) + sum(parts.values()) <= 8, "load_limit")
-    cost = 2 * recipe.total()
+    base = 2 * recipe.total()
+    cost = skills.cost(world, actor, "make", base, aid)
     _require(person["energy"] >= cost, "exhausted")
 
     for k, n in parts.items():
@@ -97,7 +102,12 @@ def make(world, actor, action, name, available, locked, tool=None):
         item["tool"] = tool
     world["objects"][key] = item
     locked.add(key)
-    return {"item": key, "name": name, "parts": dict(recipe), "used": list(inputs), "energy": cost}
+    details = {"item": key, "name": name, "parts": dict(recipe), "used": list(inputs), "energy": cost}
+    if world.get("learning"):
+        details["base_energy"] = base
+        if "aid" in action:
+            details["aid"] = action["aid"]
+    return details
 
 
 def handle(world, actor, action, intents, locked):

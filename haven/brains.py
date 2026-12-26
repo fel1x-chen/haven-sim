@@ -7,7 +7,7 @@ from http.client import HTTPConnection, HTTPException
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from . import commons, exchange, mind, timing
+from . import assembly, commons, exchange, mind, timing
 from .local import response_format
 from .rules import RuleError
 
@@ -37,9 +37,9 @@ action.type 必须小写，以下为操作名和同级字段，可用于本轮�
 • record，建立持久公开记录。operation 为 create 时写 name 英文名、text 正文1至240字。其他操作到 commons 中的记录所在地写 id（C 编号）。write 用 text 改写。deposit 存粮或 withdraw 取粮，写 qty 正整数，容量12。管理人 grant 授予或 revoke 收回 resident 居民编号的 right（write 或 withdraw），transfer 给 resident 移交管理权。人人可存。文字不产生权限或义务。
 • take 或 put，另写 container（目的地超市 north 或 south、农场编号、或当地遗留物容器）、item 固定为 "food"、qty 整数1至6。到货架取出或从背包存入。
 • give，另写 to 居民编号、item 为 "food"、qty 正整数。交付必须同地且对方同意。想接收时在自己决策顶层写 receive_from，列愿意接受的交付人编号数组，只对本轮有效。
-• make，另写 name（英文物品名）和 materials（材料名到份数的对象）或 items（持有的空物品编号数组）。直接消耗现场材料或重组物品，不能用 take 领原料。factory1 有 wood/metal，factory2 有 wood/fiber，factory3 有 fiber/metal。每份材料消耗2体力，携带总重最多8，新物品可装两倍重量的粮。名称不赋予功能。
+• make，另写 name（英文物品名）和 materials（材料名到份数的对象）或 items（持有的空物品编号数组）。直接消耗现场材料或重组物品，不能用 take 领原料。factory1 有 wood/metal，factory2 有 wood/fiber，factory3 有 fiber/metal。每份材料基础消耗2体力，携带总重最多8，新物品可装两倍重量的粮。名称不赋予功能。
 • handle，另写 item 物品编号、operation 为 take 捡起、drop 放下、dismantle 将空物品拆回材料、give 交给别人（另写 to，须同地同意）、pack 存粮或 unpack 取粮（另写 qty）。
-• use，另写 operation 和 device。仅 am 可用，消耗10体力。operation 为 harvest 时 site 和 device 同为 farms 中一个编号，每场最多4人，通电得6份粮，断电得4份，自动装包，溢出留在农场。operation 为 route 时 site 为 station、device 为 switch、args 为含 lines 数组的对象，选择至多 capacity 个不同农场供电。每天清晨重新接线，第一个成功者生效。
+• use，另写 operation 和 device。仅 am 可用，基础消耗10体力。operation 为 harvest 时 site 和 device 同为 farms 中一个编号，每场最多4人，通电得6份粮，断电得4份，自动装包，溢出留在农场。operation 为 route 时 site 为 station、device 为 switch、args 为含 lines 数组的对象，选择至多 capacity 个不同农场供电。每天清晨重新接线，第一个成功者生效。
 • rest，仅 night 申请 site 对应的床位，site 写 H 开头的住宅编号。每处住宅只有一张床。camp 没有床位，单纯露宿用 wait。
 • wait，不做实体操作，可以移动、观察、交谈。不会自动工作、预约或获得物资。
 按需选用下列顶层字段，其余省略。
@@ -59,6 +59,14 @@ practice 统计本人做过的同类操作。latest 是上次尝试或重回此�
 personal 亲历，witness 目击，speech 只证实说过。onsite 是说话人同轮可见的操作结果，proof 是核验过的旧回执（receipt），都可能与谈话无关。ok=false 或 reason 表示操作失败，wait 只表示到场或等候。只按结算认定实物、交付和工具变更。缺记录表示未知。承诺 reminders、转述或多人重复不证明兑现。
 pack 把 qty 份粮从背包存入手持物品，unpack 从物品取粮到背包。两者都不移动物品本身。empty_item_first 表示物品里还有粮。
 judgment、journal 日记、contacts 的 note、outlook 和自评都是个人看法。basis 标记所引记录的来源，不能证明判断正确。可保留不同看法。"""
+
+_LEARNING = """
+self.skills 是各操作成功练习次数，熟练会省力。effort 是当前体力成本，make 数组依次对应成品总重1到8。examples 是自己见过的其他人做法，learning 是本人曾参考的 example 和自己尝试的实际结果 trial。条件不同，结果可能不同。"""
+
+_BUILD = """
+• build，在目的地建固定设施。operation 为 start 时自定英文 name 和 materials（wood、metal、fiber 自由组合，正整数共2至24份）。后续在设施所在地写 id（assemblies 中的 B 编号）。add 另写 item，投入用料不超过剩余清单的手持空物品。work 每次装配已投入的1份材料，另带 tool 手持物品编号可装2份。任何人都能分次投入物品或出工。发起人或其身故后的任何人可 dismantle 拆回原料。build 也可出示 proof。
+设施完工的下轮起，任何人在当地 use、make 或 build 的 work 操作中可另填 aid 为该设施编号以节省体力。节省量取决于设施规模。名称不产生其他效果。
+若本次参考他人的实际做法，可在顶层 learn_from 写自己看见的操作编号（含 onsite 或 proof），自行选择重试或改动。发言可用来询问、讲解或质疑，单凭说法无法核实效果。"""
 
 _PURSUIT = """
 self.goal 和 pursuit 是你私下选择的利益、目标和取舍。temperament 是倾向强弱（1 至 10）。results 列出近期操作，sent 为实际发言渠道，local_others 为现场发言时的其他在场人数，reason 表示失败，food 和 energy 是结算后的实数。contacts 中 heard 是听过对方发言的次数，messages 统计有明确对象的往来。对照自己的经历和代价，选择值得的一步。上次说要做的事是否真的发生？若想在下次自主行动前重新考虑目标，可在顶层写 rethink 为 true。"""
@@ -101,14 +109,16 @@ def _strings(value):
 def _validate_action(action, site):
     _check(isinstance(action, dict), 'action 必须是含 type 的对象。检查本次操作、plan 各步和每条约定；仅观察或交谈时写 "action":{"type":"wait"}')
     kind = action.get("type")
-    if kind in ("exchange", "record"):
+    if "aid" in action:
+        _check(kind in ("use", "make", "build") and _text(action["aid"]), "action.aid 需填设施编号")
+    if kind in ("exchange", "record", "build"):
         try:
-            (exchange if kind == "exchange" else commons).validate(action)
+            {"exchange": exchange, "record": commons, "build": assembly}[kind].validate(action)
         except RuleError as exc:
             raise DecisionError(f"{kind} 参数错误 {exc}") from None
         return
     _check(kind in ("wait", "rest", "use", "give", "take", "put", "invoke", "make", "handle"),
-           "action.type 只能是 wait、rest、use、give、take、put、make、handle、exchange、record 或已发布工具的 invoke")
+           "action.type 只能是 wait、rest、use、give、take、put、make、handle、build、exchange、record 或已发布工具的 invoke")
     if kind in ("use", "handle"):
         _check(_text(action.get("operation")) and len(action["operation"]) <= 64,
                "action.operation 必须是长度不超过 64 的非空操作名")
@@ -196,7 +206,8 @@ def _object(value, label):
 def _validate(intent, *, sites=None, future=False):
     _object(intent, "decision")
     fields = {"site", "action", "intent", "expect", "message", "co_parent", "receive_from", "ref", "need"}
-    allowed = fields if future else fields | {"plan", "repeat", "after", "watch", "watch_board", "reflection", "lookup", "recall", "rethink"}
+    allowed = fields if future else fields | {"plan", "repeat", "after", "watch", "watch_board", "reflection",
+                                             "lookup", "recall", "rethink", "learn_from"}
     _check(intent.keys() <= allowed, "decision keys, remove " + ", ".join(sorted(intent.keys() - allowed))
            + "。仅保留 " + "、".join(sorted(allowed)) + " 中用到的字段。日记用 reflection 对象，正文写入 note")
     _check(_text(intent.get("site")), "site is required at the same level as action")
@@ -213,7 +224,7 @@ def _validate(intent, *, sites=None, future=False):
         _check(_strings(intent["receive_from"]), "receive_from")
     if intent.get("co_parent") is not None:
         _check(_text(intent["co_parent"]), "co_parent")
-    for field in ("ref", "need"):
+    for field in ("ref", "need", "learn_from"):
         if field in intent:
             _check(_text(intent[field]), field)
     for field in ("lookup", "recall", "watch_board"):
@@ -259,7 +270,7 @@ def request_json(instructions: str, payload: dict, *, thinking: bool = False, lo
     provider = "Local model" if local else "DeepSeek"
     try:
         if local:
-            body["response_format"] = response_format(payload)
+            body["response_format"] = local.get("format") or response_format(payload)
             # Direct loopback only. Never send an API key or follow redirects.
             client = HTTPConnection("127.0.0.1", local["port"], timeout=180)
             try:
@@ -428,7 +439,7 @@ def _payload(view):
         if op in ("pack", "unpack"):
             item = details["item"]
             direction = f"背包 → {item}" if op == "pack" else f"{item} → 背包"
-            data.setdefault("item_food_transfers", {})[ref] = f"{details['qty']} 份粮，{direction}，物品仍由原持有人携带"
+            data.setdefault("item_food_transfers", {})[ref] = f"{details['qty']} 份粮，{direction}，该操作本身未改变物品持有人"
     seen = {e["id"] for key in ("results", "journal", "reminders", "bulletin") for e in view.get(key, [])}
     for key in ("memory", "experiences", "trials", "results"):
         if key not in view:
@@ -456,7 +467,7 @@ def review(view, *, thinking=False, local=None):
     else:
         payload = {k: view[k] for k in ("day", "hour", "self", "pursuit", "results", "journal", "contacts",
                                          "reminders", "bulletin", "objects", "practice", "trials",
-                                         "commons", "exchanges") if k in view}
+                                         "commons", "exchanges", "effort", "assemblies", "examples") if k in view}
         recent = {r["id"] for r in view["results"]}
         for key in ("memory", "experiences"):
             payload[key] = [e for e in view.get(key, []) if e["id"] not in recent and e["kind"] != "reflection"
@@ -465,6 +476,8 @@ def review(view, *, thinking=False, local=None):
         payload["evidence_ids"] = list(records)
         payload = _payload(payload)
         instructions = _REVIEW + _EVIDENCE
+        if "effort" in view:
+            instructions += _LEARNING
         if not view["self"]["goal"]:
             instructions += "\n你目前没有目标。之前的自评只供回忆。本次 verdict 只能是 keep（继续留空）或 revise（自定新目标）。"
     answer, usage = _ask(instructions, payload, lambda value: _validate_review(value, payload), thinking, local)
@@ -481,6 +494,8 @@ def review(view, *, thinking=False, local=None):
 
 def decide(view: dict, *, thinking: bool = False, local=None) -> tuple[dict, dict]:
     instructions = _INSTRUCTIONS + _EVIDENCE + (_TOOLS if view.get("tools") else "")
+    if "effort" in view:
+        instructions += _LEARNING + _BUILD
     if "pursuit" in view:
         instructions += _PURSUIT
     else:
@@ -490,7 +505,8 @@ def decide(view: dict, *, thinking: bool = False, local=None) -> tuple[dict, dic
     else:
         instructions += "\n可按需请求开发新工具，支持可核验的本人行动、食物存取与物品制作。需求不含姓名或私信。"
     instructions += """\n最后核对操作的实际效果。harvest 和 route 只能作 use 的 operation。say 或 respond 只用于同级 message 的 type。
-输出格式 {"intent":"本步目的","site":"目的地代码","action":{"type":"操作名"}}。在 action 内补全操作必需参数。可选顶层字段仅为 expect、message、receive_from、after、watch、watch_board、plan、repeat、co_parent、need、ref、lookup、recall、reflection、rethink。不要输出观察数据或未使用的字段。"""
+输出格式 {"intent":"本步目的","site":"目的地代码","action":{"type":"操作名"}}。在 action 内补全操作必需参数。可选顶层字段仅为 expect、message、receive_from、after、watch、watch_board、plan、repeat、co_parent、need、ref、lookup、recall、reflection、rethink"""
+    instructions += ("、learn_from" if "effort" in view else "") + "。不要输出观察数据或未使用的字段。"
     payload = _payload(view)
     if view["slot"] == "night":
         payload["now"] = "现在是夜间。use 会失败。仅在住宅 rest 可申请床位，bed 与 site 都填住宅编号。其余操作后在 camp 露宿。可用 reflection 记下值得留下的经验。"
@@ -522,6 +538,9 @@ def decide(view: dict, *, thinking: bool = False, local=None) -> tuple[dict, dic
                 _check(step["ref"] in mind.evidence(view) or any(step["ref"] == n["id"] for n in view.get("journal", [])),
                        "ref 必须引用本次可见的记录，删除无法核对的 ref")
 
+    if local:
+        # Both calls need IDs from the original observation, before its records are compressed.
+        local = local | {"format": response_format(view)}
     decision, usage = _ask(instructions, payload, validate, thinking, local)
     note = decision.get("reflection", {})
     if "about" in note or "revises" in note:

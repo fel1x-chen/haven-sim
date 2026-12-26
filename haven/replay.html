@@ -323,6 +323,10 @@ pre{max-height:440px;overflow:auto;background:#edf1ec;border-radius:4px;padding:
 <main>
   <aside>
     <section id="person" hidden><h2 id="who"></h2><div id="profile"></div></section>
+    <section id="installations" hidden>
+      <div class="row"><h2>固定设施</h2><small id="built"></small></div>
+      <div id="projects"></div>
+    </section>
     <section id="extensions" hidden>
       <div class="row"><h2>能力演化</h2><small>截至本轮</small></div>
       <div id="latest"></div>
@@ -364,8 +368,10 @@ const sites={A:'East Farm',B:'South Farm',C:'West Farm',D:'North Farm',E:'Centra
   square:'Union Square',camp:'Ridge Camp',north:'North Market',south:'South Market',hospital:'Haven Clinic',
   factory1:'Harbor Works',factory2:'Pine Mill',factory3:'West Foundry'};
 const locationName=key=>/^H\d+$/.test(key)?'House '+key.slice(1):sites[key]||key;
-const types={harvest:'采收',give:'交付',put:'存入',take:'领取',route:'接线',wait:'等候',rest:'就寝',make:'制作',handle:'操作物品',use:'操作设备',invoke:'使用工具',exchange:'交易',record:'公共记录'};
+const types={harvest:'采收',give:'交付',put:'存入',take:'领取',route:'接线',wait:'等候',rest:'就寝',make:'制作',build:'建造',handle:'操作物品',use:'操作设备',invoke:'使用工具',exchange:'交易',record:'公共记录'};
 const reasons={
+  invalid_assembly:'设施编号无效',unavailable_assembly:'设施不可用',unavailable_aid:'无法借助该设施',
+  parts_mismatch:'部件与材料清单不符',missing_parts:'部件不足',assembly_complete:'设施已完工',
   invalid_offer:'交易条件无效',unavailable_exchange:'无可执行的交易',invalid_record_id:'记录编号无效',invalid_record_name:'记录名称无效',
   invalid_grant:'权限无效',already_granted:'已授权',missing_grant:'未授予该权限',reserve_full:'存粮已满',reserve_closed:'已无取粮人',
   missing_evidence:'评价缺少依据',unknown_memory:'依据不在本人此次见闻中',not_involved:'依据没有涉及该对象',
@@ -431,7 +437,7 @@ function selectRun(id,until){
       const entry={ev,index,requestId};
       references.set(ev.id,entry);
       if(ev.need||ev.kind==='extension'||ev.action==='invoke')evolution.push({...ev,index,day:frame.day,slot:frame.slot,requestId});
-      for(const ref of new Set([ev.ref,ev.reply_to,ev.revises,ev.proof?.id,ev.source?.id].filter(Boolean)))group(replies,ref,entry);
+      for(const ref of new Set([ev.ref,ev.reply_to,ev.revises,ev.proof?.id,ev.source?.id,exampleOf(ev)?.id].filter(Boolean)))group(replies,ref,entry);
       if(ev.kind==='action'){
         decisions.set(index+'/'+ev.actor,ev);
         const input=frame.choices?.[ev.actor];
@@ -471,8 +477,11 @@ const filters={
   '全部':()=>true,
   '交流':isSpeech,
   '记忆':e=>e.kind==='reflection',
+  '学习':e=>exampleOf(e),
+  '设施':e=>e.action==='build'||e.details?.aid||e.reason==='unavailable_aid',
   '约定':e=>e.promise||e.suggested||e.delegate||e.kind==='respond'||['exchange','record'].includes(e.action),
-  '物品':e=>['make','handle','exchange'].includes(e.action)||e.details?.product||e.details?.device,
+  '物品':e=>['make','handle','exchange'].includes(e.action)||e.details?.product||e.details?.device||
+    (e.action==='build'&&(e.details.item||e.details.tool)),
   '物资':e=>['harvest','take','put','give','exchange'].includes(e.action)||e.details?.pack||
     (e.action==='record'&&['deposit','withdraw'].includes(e.details.operation)),
   '供电':e=>e.action==='route',
@@ -523,6 +532,37 @@ function drawExtensions(){
   $('allChanges').textContent='查看全部历程 · '+requests.size+' 项需求 →';
   $('allChanges').onclick=()=>follow('');
 }
+function skillCounts(skills){
+  return ['harvest','route','make','build'].map(k=>types[k]+' '+(skills[k]||0)).join(' · ');
+}
+function cost(d){
+  if(d.energy===undefined)return '';
+  const base=d.base_energy>d.energy?'（基础 '+d.base_energy+'）':'';
+  return (d.aid?' · 借助 '+d.aid:'')+' · 消耗 '+d.energy+' 体力'+base;
+}
+function components(project){
+  const labels={wood:'木材',metal:'金属',fiber:'纤维'};
+  return Object.entries(project.materials).map(([k,n])=>labels[k]+' '+(project.parts[k]||0)+'/'+n).join(' · ');
+}
+const progress=p=>p.complete?'已完工':'进度 '+p.work+'/'+p.required;
+function assemblyHistory(box,key,except){
+  const rows=prefix.filter(e=>e.ok&&e.id!==except);
+  links(box,key+' 建造与拆除',rows.filter(e=>e.action==='build'&&e.details.id===key).map(e=>e.id));
+  links(box,key+' 辅助操作',rows.filter(e=>e.details?.aid===key).map(e=>e.id));
+}
+function drawAssemblies(frame){
+  const entries=Object.entries(frame.assemblies||{});
+  $('installations').hidden=!entries.length;
+  $('projects').replaceChildren();
+  $('built').textContent='已完工 '+count(entries,([,p])=>p.complete)+' / '+entries.length;
+  for(const [key,p] of entries){
+    const box=add($('projects'),'details','');
+    add(box,'summary',key+' '+p.name+' · '+locationName(p.site)+' · '+progress(p));
+    add(box,'p','发起人　'+nameOf(p.owner));
+    add(box,'p','已投入 / 所需　'+components(p));
+    assemblyHistory(box,key);
+  }
+}
 function describe(e){
   const d=e.details||{};
   if(e.kind==='reflection'){
@@ -531,7 +571,8 @@ function describe(e){
   }
   if(e.kind==='extension') return [e.name,e.version&&'v'+e.version,stages[e.stage],e.text].filter(Boolean).join(' · ');
   if(e.action==='invoke')return [d.name,d.version&&'v'+d.version,d.operation,e.ok?'使用成功':reasons[e.reason]||e.reason,d.result,
-    d.food&&(d.food>0?'储备存入 ':'储备取出 ')+Math.abs(d.food)+' 份粮食',d.product?.name,d.device&&'使用 '+d.device,
+    d.food&&(d.food>0?'储备存入 ':'储备取出 ')+Math.abs(d.food)+' 份粮食',
+    d.product&&d.product.name+cost(d.product),d.device&&'使用 '+d.device,
     d.pack&&(d.pack>0?'背包 → 物品 ':'物品 → 背包 ')+Math.abs(d.pack)+' 份粮食',
     d.device&&'物品内余粮 '+d.device_food+' 份'].filter(Boolean).join(' · ');
   if(e.kind==='night') return (e.ate?'已进食':'缺餐')+' · '+(e.bed?'获得床位':'营地过夜');
@@ -560,12 +601,18 @@ function describe(e){
       if(d.right)return title+(d.operation==='grant'?'授予 ':'撤销 ')+nameOf(d.resident)+' 的'+right;
       return title+(d.operation==='deposit'?'存入 ':'取出 ')+d.qty+' 份粮食 · 余粮 '+d.food+' 份';
     }
-    case 'make': return '制成 '+d.name+' · '+d.item+' · 消耗 '+d.energy+' 体力';
+    case 'build':{
+      const title=d.id+' '+d.name;
+      if(d.operation==='dismantle')return '拆除 '+title+' · 已投入材料退回现场';
+      const op={start:'发起建造',add:'投入 '+d.item,work:d.tool?'用 '+d.tool+' 施工':'施工'}[d.operation];
+      return title+' · '+op+' · '+progress(d)+cost(d);
+    }
+    case 'make': return '制成 '+d.name+' · '+d.item+cost(d);
     case 'handle': return ({take:'拾取',drop:'放下',dismantle:'拆解',pack:'装粮',unpack:'取粮',give:'交付'}[d.operation]||d.operation)+' · '+d.name+' '+d.item+(d.to?' → '+nameOf(d.to):'')+(d.qty?' · '+d.qty+' 份':'');
-    case 'harvest': return '采收 '+d.qty+' 份粮食'+(d.overflow?'，其中 '+d.overflow+' 份留在场边':'');
+    case 'harvest': return '采收 '+d.qty+' 份粮食'+(d.overflow?'，其中 '+d.overflow+' 份留在场边':'')+cost(d);
     case 'take': case 'put': return types[e.action]+' '+d.qty+' 份粮食';
     case 'give': return '向 '+nameOf(d.to)+' 交付 '+d.qty+' 份粮食';
-    case 'route': return d.lines.length?'接通 '+d.lines.map(locationName).join('、'):'断开全部线路';
+    case 'route': return (d.lines.length?'接通 '+d.lines.map(locationName).join('、'):'断开全部线路')+cost(d);
     default: return types[e.action]||e.action;
   }
 }
@@ -632,7 +679,7 @@ function drawDaily(){
 const topics=['记忆与判断','人际往来','约定与分歧','资源控制','生存与交接'];
 const statusLabel={fulfilled:'按约完成',failed:'尝试未成',different:'执行了其他安排',absent:'无对应行动',expired:'因死亡失效',withdrawn:'本人撤回'};
 const statusOf=id=>outcomes.get(id)?.index<=cursor?statusLabel[outcomes.get(id).status]:'尚未到期';
-const fieldName={memory:'近期见闻',experiences:'旧事',trials:'本人早先的尝试',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',results:'近期操作',onsite:'现场发言人的同轮操作',proof:'发言所附回执'};
+const fieldName={memory:'近期见闻',experiences:'旧事',trials:'本人早先的尝试',examples:'可供参考的他人操作',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',results:'近期操作',onsite:'现场发言人的同轮操作',proof:'发言所附回执'};
 const origins={speech:'发言，仅证实说过',personal:'亲历',witness:'现场目击',judgment:'个人判断',receipt:'操作回执'};
 const verdicts={start:'首次打算',keep:'保留',revise:'改定',done:'自认达成',drop:'放下'};
 const triggers={start:'首次自主决策',scheduled:'到了自己选的复盘日',requested:'主动提出复盘',failed:'连续两次操作失败',repeated:'同地连续三次相同操作'};
@@ -679,6 +726,7 @@ for(const label of hasAims?[aimTopic,...topics]:topics){
   add($('themes'),'button',label).onclick=()=>{theme=label;page=0;research()};
 }
 const inputOf=e=>rounds[references.get(e.id).index].choices?.[e.actor];
+const exampleOf=e=>e.kind==='action'?rounds[references.get(e.id).index].learning?.[e.actor]?.example:undefined;
 function research(){
   const frames=rounds.slice(0,cursor+1);
   const usable=frames.some(f=>Object.values(f.choices||{}).some(c=>c.source==='model'));
@@ -883,6 +931,25 @@ function trace(id,back=false){
   add(body,'p',date(frame)+'　'+id,'sub');
   add(body,'h2',[nameOf(e.actor),locationName(e.site),e.kind==='reflection'?'私人判断':channels[e.channel]].filter(Boolean).join(' · ')||'扩展记录').id='traceTitle';
   add(body,'p',describe(e),'message');
+  const example=exampleOf(e);
+  if(example){
+    const result=example.ok?'成功':'失败';
+    const spent=example.details?cost(example.details.product||example.details):'';
+    links(body,'本人参考的操作 · '+origins[example.origin]+' · '+nameOf(example.actor)+' · '+locationName(example.site)+' · '+types[example.action]+result+spent,[example.id]);
+    add(body,'p','参考对象由本人私下选择。本次操作的结果不能证明已经学会对方的方法。','sub');
+  }
+  if(e.action==='build'&&e.ok){
+    add(body,'p','发起人　'+nameOf(e.details.owner)+' · 已投入 / 所需　'+components(e.details),'sub');
+    assemblyHistory(body,e.details.id,id);
+  }
+  if(e.details?.aid)assemblyHistory(body,e.details.aid,id);
+  const skills=frame.residents[e.actor]?.skills;
+  const practice=e.details?.product||e.details;
+  if(skills&&practice?.base_energy!==undefined){
+    const skill=e.details.product?'make':e.action;
+    const previous=rounds[index-1]?.residents[e.actor]?.skills?.[skill]||0;
+    add(body,'p',types[skill]+' · 累计成功练习次数　'+previous+' → '+skills[skill],'sub');
+  }
   if(e.basis)add(body,'p','判断依据 · '+origins[e.basis],'sub');
   if(e.unapplied)add(body,'p','仅记入个人经历。未采用附加评价或修正 · '+(reasons[e.unapplied.reason]||e.unapplied.reason),'sub');
   if(isSpeech(e)){
@@ -920,7 +987,7 @@ function trace(id,back=false){
     const o=outcomes.get(id);
     if(o&&o.index<=cursor&&o.event)inspectButton(line,o.event);
   }
-  if(e.ref||e.reply_to){
+  if((e.ref||e.reply_to)&&example?.id!==(e.ref||e.reply_to)){
     const ref=e.ref||e.reply_to;
     const linked=references.get(ref);
     if(linked&&linked.index<index){
@@ -1061,7 +1128,8 @@ function trace(id,back=false){
     for(const link of related.slice(0,16)){
       const line=add(body,'p','','indent');
       inspectButton(line,link.ev.id);
-      add(line,'span',nameOf(link.ev.actor)+' · '+describe(link.ev));
+      const learning=exampleOf(link.ev)?.id===id;
+      add(line,'span',nameOf(link.ev.actor)+(learning?' 参考本次操作后尝试 · ':' · ')+describe(link.ev));
     }
     if(related.length>16)links(body,'其他关联',related.slice(16).map(a=>a.ev.id));
   }
@@ -1096,6 +1164,8 @@ function renderEntry(e){
   add(row,'small',locationName(e.site)||'');
   inspectButton(row,e.id);
   add(card,'p',describe(e),isSpeech(e)?'message':'');
+  const example=exampleOf(e);
+  if(example)links(card,'本人参考 · '+nameOf(example.actor)+' · '+origins[example.origin],[example.id]);
   if(isSpeech(e)&&e.source)links(card,'引用 · '+nameOf(e.source.actor)+' · 第 '+e.source.hops+' 次传递',[e.source.id]);
   if(e.kind==='extension'&&e.source){
     const source=add(card,'details','');
@@ -1113,7 +1183,7 @@ function renderEntry(e){
     for(const [key,value] of Object.entries(changes||{})) add(info,'p',key+'　'+JSON.stringify(value));
   }
   const linked=references.get(e.ref||e.reply_to);
-  if(linked&&linked.index<references.get(e.id).index&&!(tab==='扩展'&&e.kind==='extension')) add(card,'div','↳ '+referenceText(linked),'indent');
+  if(linked&&linked.ev.id!==example?.id&&linked.index<references.get(e.id).index&&!(tab==='扩展'&&e.kind==='extension')) add(card,'div','↳ '+referenceText(linked),'indent');
   const related=replies.get(e.id)?.filter(item=>item.index<=cursor);
   if(related?.length&&tab!=='扩展'){
     const group=add(card,'details','');
@@ -1136,8 +1206,11 @@ function drawFeed(extend=false){
   $('heading').textContent=history?'能力历程':across?'跨日记录':'当日记录';
   $('scope').hidden=!history;
   const matches=(history?changes:across?prefix:events).filter(e=>personal(e)&&filters[tab](e)&&
-    (!query||[e.id,e.ref,e.reply_to,e.source?.id,e.source?.root,e.intent,e.need,e.reason,e.actor,nameOf(e.actor),locationName(e.site),describe(e)].join(' ').toLowerCase().includes(query)));
-  for(const b of $('tabs').children) b.setAttribute('aria-pressed',String(b.textContent===tab));
+    (!query||[e.id,e.ref,e.reply_to,e.source?.id,e.source?.root,exampleOf(e)?.id,e.intent,e.need,e.reason,e.actor,nameOf(e.actor),locationName(e.site),describe(e)].join(' ').toLowerCase().includes(query)));
+  for(const b of $('tabs').children){
+    b.setAttribute('aria-pressed',String(b.textContent===tab));
+    if(['设施','学习'].includes(b.textContent))b.hidden=b.textContent!==tab&&!prefix.some(filters[b.textContent]);
+  }
   $('count').textContent=matches.length+' 条';
   $('entries').replaceChildren();
   for(const e of matches.slice(0,limit)) renderEntry(e);
@@ -1168,6 +1241,7 @@ function renderCard(id){
     add(row,'strong',label);
     add(row,'span',value);
   };
+  if(p.skills)detail(box,'技能 · 累计成功次数',skillCounts(p.skills));
   const goals=add(box,'div','','purpose');
   detail(goals,p.alive?'个人目标':'生前目标',p.goal||(aim?'暂未设定':'未记录'));
   if(aim){
@@ -1279,6 +1353,7 @@ function drawPerson(){
   add($('profile'),'p',id+' · '+p.age+' 岁 · '+(p.alive?locationName(p.site):'已故'),'sub');
   if(p.age>=18)add($('profile'),'p',modelLabel(id),'sub');
   add($('profile'),'p','随身粮食 '+p.food+' 份　体力 '+p.energy);
+  if(p.skills)add($('profile'),'p','技能 · 累计成功次数　'+skillCounts(p.skills));
   add($('profile'),'p','目标　'+(p.goal||'暂未设定'));
   if(p.outlook&&p.outlook!==p.goal)add($('profile'),'p','看法　'+p.outlook);
   const reviews=prefix.filter(e=>e.actor===id&&e.kind==='action'&&inputOf(e)?.pursuit);
@@ -1400,7 +1475,7 @@ function show(index){
   const policy={off:'关闭',auto:'自动',review:'人工审核'};
   $('seed').textContent='初始 '+meta.population+' 人　种子 '+meta.seed+
     (frame.extensions?'　工具开发 '+policy[frame.extensions]:'')+(meta.autonomy?'　自主目标':meta.hunger_feedback?'　缺餐反馈':'');
-  drawDaily();timeline();drawExtensions();drawPerson();drawFeed();
+  drawDaily();timeline();drawExtensions();drawAssemblies(frame);drawPerson();drawFeed();
 }
 $('issue').onchange=()=>{readIssue();fold(false)};
 $('fold').onclick=()=>fold(!$('edition').hidden);

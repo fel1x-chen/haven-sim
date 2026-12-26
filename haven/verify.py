@@ -33,7 +33,7 @@ def _snapshot(path):
 
 def _replay(db, through, saved, metadata, legacy):
     seed = metadata["seed"]
-    world = new_world(metadata["population"], seed)
+    world = new_world(metadata["population"], seed, learning=saved.get("learning", False))
     world["demography"] = saved["demography"]
     for key in ("long_memory", "relationships"):
         if key in metadata:

@@ -85,6 +85,8 @@ def _residents(world, metadata):
               f"粮食 {p['food']} · 体力 {p['energy']} · 连续缺餐 {p['days_hungry']} 晚")
         if p.get("temperament"):
             print("  " + "　".join(f"{k} {v}" for k, v in p["temperament"].items()))
+        if p.get("skills"):
+            print("  成功实践　" + "　".join(f"{k} {v}" for k, v in p["skills"].items()))
         if "pursuit" in p:
             print(f"  利益　{p['pursuit']['interest']}\n  取舍　{p['pursuit']['tradeoff']}")
         if p["goal"]:

@@ -52,6 +52,13 @@ def _digest(frames):
                 fact(f"{e['name']} 已停用", f"{e['name']} 已停止接受新操作，既往记录保留。", [e])
         elif e.get("action") == "invoke" and e["ok"]:
             uses.setdefault(e["details"]["name"], []).append(e)
+        elif e.get("action") == "build" and e["ok"]:
+            d = e["details"]
+            label = f"{d['id']} {d['name']}"
+            if d["operation"] == "work" and d["complete"]:
+                fact(f"{label} 完工", f"位于 {e['site']} 的设施已装配 {d['work']} 份材料。", [e])
+            elif d["operation"] == "dismantle":
+                fact(f"{label} 拆除", f"拆下的 {sum(d['parts'].values())} 份材料留在 {e['site']}。", [e])
         elif (kind == "say" and e["channel"] == "board") or (kind == "respond" and e.get("public")):
             name = end["residents"][e["actor"]]["name"]
             verb = "在公告板写道"

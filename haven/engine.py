@@ -3,13 +3,13 @@
 from copy import deepcopy
 from random import Random
 
-from . import agreements, commons, exchange, extensions, mind, objects, timing
+from . import agreements, commons, exchange, extensions, mind, objects, skills, timing
 from .population import active_ids, end_day
 from .settlement import farms, settle, sites
 
 
 RESIDENT_FIELDS = ("name", "age", "site", "food", "energy", "days_hungry", "goal", "outlook", "alive",
-                   "temperament", "parents", "carers", "co_parent")
+                   "temperament", "parents", "carers", "co_parent", "skills")
 
 
 def stock(world: dict) -> int:
@@ -50,6 +50,11 @@ def observation(world: dict, actor: str) -> dict:
         view["requests"] = requests[-3:]
     if "materials" in world:
         view.update(deepcopy(objects.visible(world, actor)))
+    if world.get("learning"):
+        view["self"]["skills"] = person.get("skills", {}).copy()
+        view["effort"] = {k: skills.cost(world, actor, k, cost)
+                          for k, cost in (("harvest", 10), ("route", 10), ("build", 6))}
+        view["effort"]["make"] = [skills.cost(world, actor, "make", 2 * n) for n in range(1, 9)]
     if actor in world.get("alarms", {}):
         view["wake"] = world["alarms"][actor].copy()
     if actor in world.get("routines", {}):
@@ -139,7 +144,7 @@ def _message(msg, actor, site, present, active, world):
     return event, audience
 
 
-def _remember(world, active, events, present, decisions):
+def _remember(world, active, events, present, decisions, lessons):
     personal = {rid: [] for rid in active}
     shared = {rid: [] for rid in active}
     actions = {e["actor"]: e for e in events if e["kind"] == "action"}
@@ -148,7 +153,8 @@ def _remember(world, active, events, present, decisions):
         record = {"day": world["day"], "slot": world["slot"], "hour": timing.hour(world), **event}
         record.pop("can_give", None)
         if kind == "action":
-            personal[actor].append(mind.personal_action(world["residents"][actor], record, decisions[actor]))
+            own = record | {"learning": lessons[actor]} if actor in lessons else record
+            personal[actor].append(mind.personal_action(world["residents"][actor], own, decisions[actor]))
         elif actor in personal:
             personal[actor].append(record)
         if kind == "action" and event["ok"] and event["action"] != "wait":
@@ -201,7 +207,8 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         raise ValueError("Expected one intent per resident due to decide")
     decisions = intents
     views = {rid: observation(world, rid) for rid, intent in decisions.items()
-             if "reflection" in intent or isinstance(intent.get("message"), dict) and "source" in intent["message"]}
+             if "reflection" in intent or "learn_from" in intent
+             or isinstance(intent.get("message"), dict) and "source" in intent["message"]}
     intents = {**decisions, **{rid: {"site": people[rid]["site"], "action": {"type": "wait"}}
                               for rid in active - due}}
     updates = extensions.take_updates(world)
@@ -212,10 +219,14 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     actions = settle(world, intents, order)
     events = [e for e in actions[:len(order)] if e["actor"] in due]
     present = {}
+    lessons = {}
     for event in actions[:len(order)]:
         actor = event["actor"]
         present.setdefault(event["site"], []).append(actor)
         intent = intents[actor]
+        if world.get("learning") and "learn_from" in intent:
+            if lesson := mind.learning(views[actor], intent["learn_from"], event):
+                lessons[actor] = lesson
         if "pursuit" in intent:
             people[actor]["goal"], people[actor]["pursuit"] = mind.split_review(intent["pursuit"])
             if change := intent["pursuit"].get("trait"):
@@ -289,7 +300,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         raise RuntimeError("Food balance mismatch")
     if objects.matter(world) != matter:
         raise RuntimeError("Material balance mismatch")
-    _remember(world, active, events, present, decisions)
+    _remember(world, active, events, present, decisions, lessons)
     mind.remember(world, events)
     outcomes = agreements.settle(world, events, decisions, day, hour)
     timing.advance(world, decisions, events)
@@ -300,6 +311,8 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         "day": day, "slot": slot, "hour": hour, "decisions": len(due), "stock": after, "order": order,
         "population": sum(r["alive"] for r in people.values()),
         "commitments": outcomes,
+        **({"learning": lessons} if lessons else {}),
+        **({"assemblies": deepcopy(world["assemblies"])} if "assemblies" in world else {}),
         "events": updates + deepcopy(events), "lines": world["lines"].copy(),
         "residents": {rid: {k: deepcopy(p[k]) for k in RESIDENT_FIELDS if k in p}
                       for rid, p in people.items()},
