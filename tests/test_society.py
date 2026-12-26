@@ -48,12 +48,15 @@ class ExperienceTests(unittest.TestCase):
         for i in range(80):
             step(w, R001={"message": say(str(i), channel="local")})
         episodes = w["residents"]["R002"]["episodes"]
-        self.assertLessEqual(len(episodes), 64)
-        self.assertNotIn(old, [e["id"] for e in episodes])
+        self.assertIn(old, [e["id"] for e in episodes])
         view = engine.observation(w, "R002")
         self.assertIn(receipt, mind.audit(view)["experiences"])
+        self.assertNotIn(old, mind.audit(view)["experiences"])
+        self.assertLessEqual(len(view["experiences"]), 3)
         self.assertEqual(view["contacts"]["R001"]["heard"], 81)
         self.assertEqual(view["contacts"]["R001"]["messages"], 0)
+        step(w, R002={"recall": old})
+        self.assertEqual(engine.observation(w, "R002")["experiences"][0]["id"], old)
 
     def test_old_receipt_survives_restart_while_a_listener_only_recalls_a_claim(self):
         w = new_world(3)

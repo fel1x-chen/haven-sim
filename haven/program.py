@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from . import objects, rules, sandbox, timing
+from . import mind, objects, rules, sandbox, timing
 from .rules import RuleError, _identifier, _require, _text
 
 
@@ -20,15 +20,6 @@ def validate(spec):
                  and all(_identifier(k) and v in ("text", "int", "resident") for k, v in inputs.items()),
                  "inputs: text/int/resident only, id is implicit")
     sandbox.check_source(spec["source"])
-
-
-def _proof(person, actor, ref):
-    # Only the caller can volunteer a receipt from their own earlier, completed action.
-    for e in person.get("memory", []):
-        if (e["id"] == ref and e["actor"] == actor and e["kind"] == "action" and e["ok"]
-                and e["action"] in ("route", "harvest", "give", "take", "put", "handle", "make")):
-            return {k: e[k] for k in ("id", "day", "slot", "actor", "site", "action", "details")}
-    raise RuleError("unavailable_proof")
 
 
 def _value(value, depth=0):
@@ -50,7 +41,10 @@ def apply(world, project, actor, action, active, available, locked):
     rid = args["id"]
     person = world["residents"][actor]
     old = records.get(rid, {"owner": actor, "reserve": 0, "data": {}})
-    proof = _proof(person, actor, action["proof"]) if "proof" in action else None
+    proof = None
+    if "proof" in action:
+        proof = mind.receipt(world, actor, action["proof"])
+        _require(proof is not None, "unavailable_proof")
     supplied = objects.components(world, actor, action, locked)
     parts = action.get("materials", {})
     _require(isinstance(parts, dict) and all(k in ("wood", "metal", "fiber") and type(v) is int

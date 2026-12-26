@@ -23,9 +23,11 @@ def _daylight(t):
 
 def due(world):
     alarms = world.get("alarms", {})
+    plans = world.get("plans", {})
     t = now(world)
-    return [rid for rid in active_ids(world) if
-            (alarms[rid]["at"] <= t if rid in alarms else world["slot"] != "event")]
+    return [rid for rid in active_ids(world)
+            if (world["slot"] != "event" and (rid in plans or rid not in alarms))
+            or (rid in alarms and alarms[rid]["at"] <= t)]
 
 
 def released(world, project):
@@ -38,25 +40,31 @@ def released(world, project):
 
 def _interruptions(world, events):
     hits = {}
+    alarms = world["alarms"]
     for e in events:
         actor = e["actor"]
         if e.get("ok") is False and e["kind"] != "reflection":
-            hits[actor] = "failed"
+            hits[actor] = {"reason": "failed"}
         if e.get("channel") == "direct":
-            hits[e["to"]] = "direct"
+            hits[e["to"]] = {"reason": "direct"}
         if e["kind"] == "respond" or "reply_to" in e:
             parent = world["messages"][e.get("ref") or e["reply_to"]]
             audience = world["messages"][e["id"]]["audience"]
             if parent["actor"] != actor and (audience is None or parent["actor"] in audience):
-                hits[parent["actor"]] = "reply"
+                hits[parent["actor"]] = {"reason": "reply"}
+        if e.get("channel") == "board" or (e["kind"] == "respond" and e["public"]):
+            text = e["text"].casefold()
+            for rid, alarm in alarms.items():
+                if rid != actor and "watch_board" in alarm and alarm["watch_board"].casefold() in text:
+                    hits[rid] = {"reason": "board", "ref": e["id"]}
         if e["kind"] == "birth":
-            hits.update(dict.fromkeys(e["parents"], "birth"))
+            hits.update(dict.fromkeys(e["parents"], {"reason": "birth"}))
         if e["kind"] == "action" and e["ok"] and e["details"].get("to"):
-            hits[e["details"]["to"]] = "delivery"
+            hits[e["details"]["to"]] = {"reason": "delivery"}
         if e.get("action") == "invoke" and e["ok"]:
-            for rid, alarm in world.get("alarms", {}).items():
+            for rid, alarm in alarms.items():
                 if rid != actor and alarm.get("watch") == e["details"]["name"]:
-                    hits[rid] = "tool_changed"
+                    hits[rid] = {"reason": "tool_changed"}
     return hits
 
 
@@ -65,14 +73,19 @@ def advance(world, decisions, events):
     alarms = world.setdefault("alarms", {})
     plans = world.setdefault("plans", {})
     for actor, intent in decisions.items():
+        if actor in plans:
+            remaining = plans.pop(actor)[1:]
+            if remaining:
+                plans[actor] = remaining
+            continue
         alarms.pop(actor, None)
-        steps = plans.pop(actor)[1:] if actor in plans else intent.get("plan", [])
-        if steps:
-            plans[actor] = steps
-        elif "after" in intent:
+        if intent.get("plan"):
+            plans[actor] = intent["plan"]
+        if "after" in intent:
             alarm = {"at": _daylight(t + intent["after"]), "reason": "timer"}
-            if "watch" in intent:
-                alarm["watch"] = intent["watch"]
+            for key in ("watch", "watch_board"):
+                if key in intent:
+                    alarm[key] = intent[key]
             alarms[actor] = alarm
 
     hits = _interruptions(world, events)
@@ -83,15 +96,18 @@ def advance(world, decisions, events):
             plans.pop(actor, None)
             continue
         if person["food"] == 0:
-            hits[actor] = "hunger"
+            hits[actor] = {"reason": "hunger"}
         if actor in hits:
             plans.pop(actor, None)
             if actor in alarms:
-                alarms[actor] = {"at": _daylight(t + 1), "reason": hits[actor]}
+                alarms[actor] = {"at": _daylight(t + 1), **hits[actor]}
 
     # Never skip a morning, noon or night settlement. Insert only requested wakeups.
     boundary = next((t - t % 24 + h for h in HOURS.values() if h > t % 24), t - t % 24 + 30)
     target = min(boundary, min((a["at"] for a in alarms.values()), default=boundary))
+    for actor, alarm in alarms.items():
+        if alarm["at"] == target:
+            plans.pop(actor, None)
     world["day"], h = target // 24 + 1, target % 24
     world["slot"] = next((slot for slot, v in HOURS.items() if v == h), "event")
     if world["slot"] == "event":

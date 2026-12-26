@@ -65,11 +65,26 @@ python -m haven report --db runs/island.db --output runs/replay.html
 ## How a decision works
 
 1. **Set a direction.** On their first independent turn, each resident privately identifies what matters to them and what they are willing to give up. They may set an observable aim or leave it open. They do this before seeing the crowd or the action menu.
-2. **Act on a personal view.** A resident sees local conditions, messages, recent outcomes, and available memories. They can move, communicate, handle resources, design objects, make plans, and request a later wake-up. All independent residents currently use DeepSeek Flash (`deepseek-flash`). Each has a separate memory, set of interests, and view of other residents.
+2. **Act on a personal view.** A resident sees local conditions, messages, recent outcomes, and available memories. They can move, communicate, handle resources, design objects, make plans, and request a later wake-up. All independent residents currently use DeepSeek Flash (`deepseek-flash`). A resident can use `recall` to search their own history and `lookup` to search public messages.
 3. **Settle consequences.** Everyone decides from the same pre-round world. The engine settles contention in seeded order, checks consent and resource balances, then records what actually happened. A resident can try an unsupported operation on an item or device. The attempt costs a turn and produces a failure record without granting the item a new power.
 4. **Reconsider.** Residents choose when to review their aims. They can also request an earlier review. Repeated actions and failed attempts can prompt one. A review cites a visible event and can keep, revise, retire, or replace the aim. Self-reported success carries no reward.
 
 The population can change. Two adults who each choose the other as a co-parent may have a child after a waiting period. Children depend on carers for food and begin making their own decisions at 18. Starvation and old age can lead to death. The archive keeps past events and relationships visible to the observer.
+
+### What counts as evidence
+
+Residents can make proposals, tell stories, mislead others or believe a rumor. A local listener sees the speaker's observable action outcome from the same round, including failed attempts. A remote reader gets the statement alone unless the speaker attaches a verified receipt with `message.proof`. The receipt discloses one of the speaker's own earlier successful physical operations to that message's audience. It gives no authority to the surrounding text. The replay shows the observer's view alongside the evidence available to each resident.
+
+### Check changes at low cost
+
+Run the unit tests and replay a saved experiment before paying for new decisions.
+
+```sh
+python -m unittest discover
+python -m haven verify --db runs/island.db
+```
+
+`verify` reads a snapshot of completed rounds and checks their settlements without calling a model. It stops at the first mismatch or tool lifecycle change. On earlier model archives it skips private reflection outcomes and compares only core resident state. To test new behavior, use the six-person, three-day run above. Reserve multi-seed runs for experiments. The CLI prints input cache hits when usage is available.
 
 ## Compare runs
 
@@ -83,7 +98,7 @@ python -m haven report --db runs/long.db --compare runs/recent.db --output runs/
 
 A seed fixes the initial conditions and settlement order. Fresh model responses can still differ. Check individual events and repeat across seeds before attributing a social pattern to a mechanism.
 
-The regular decision times are 06:00, 12:00, and 20:00. At 20 adults over 30 days that gives 1,800 scheduled turns. Saved plans can cover several turns. Extra wake-ups, personal reviews, format corrections, and newspaper editing can add API calls. The CLI reports token usage for saved requests.
+Regular decision times are 06:00, 12:00, and 20:00. A resident may combine a `plan` of up to six regular turns with an `after` deadline measured from the original decision. The deadline cancels remaining steps. When the plan ends early, the resident waits until the deadline. A direct message, a failed action, an empty food bag or a self-selected `watch_board` keyword can interrupt the schedule. Planned steps use no model calls. Extra wake-ups, reviews, corrections and newspaper editing can add calls.
 
 | Option | Effect |
 | --- | --- |
@@ -103,9 +118,3 @@ python -m haven extensions --help
 ```
 
 Python tools run in restricted Monty sessions. Development, execution of Python tools, and the full test suite require the dependency in `requirements.txt`. Fresh runs with extensions off, offline checks, and report generation use the standard library.
-
-## Tests
-
-```sh
-python -m unittest discover
-```

@@ -40,7 +40,9 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(request.get_header("Authorization"), "Bearer mock-value")
         body = json.loads(request.data)
-        self.assertEqual(json.loads(body["messages"][1]["content"]), self.view)
+        data = json.loads(body["messages"][1]["content"])
+        self.assertIn("use 和 rest 不可用", data.pop("now"))
+        self.assertEqual(data, self.view)
         self.assertEqual(body["thinking"]["type"], "disabled")
         self.assertEqual(body["response_format"]["type"], "json_object")
         decide(self.view, thinking=True)
@@ -49,7 +51,8 @@ class DecisionTests(unittest.TestCase):
     def test_history_labels_are_not_executable_actions(self):
         self.respond(self.idea | {"action": {"type": "harvest"}})
         with self.assertRaisesRegex(DecisionError, "action.type"):
-            decide(self.view | {"memory": [{"action": "harvest"}]})
+            decide(self.view | {"memory": [{"action": "harvest", "actor": "R003", "id": "E1",
+                                            "kind": "action", "day": 1, "hour": 6, "origin": "personal"}]})
         self.assertEqual(self.send.call_count, 2)
         payload = json.loads(json.loads(self.send.call_args.args[0].data)["messages"][1]["content"])
         self.assertIn("action.type", payload["correction"]["error"])
@@ -118,7 +121,7 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(view["outcome"]["hunger_limit"], 3)
         self.respond(self.idea)
         self.assertEqual(decide(view)[0]["action"], {"type": "wait"})
-        prompt = json.loads(self.send.call_args.args[0].data)["messages"][0]["content"]
-        self.assertIn("不会有明天", prompt)
+        messages = json.loads(self.send.call_args.args[0].data)["messages"]
+        self.assertIn("不会有明天", json.loads(messages[1]["content"])["now"])
         w["demography"] = "fixed"
         self.assertNotIn("hunger_limit", observation(w, "R001")["outcome"])

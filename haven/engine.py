@@ -88,6 +88,12 @@ def _message(msg, actor, site, present, active, world):
                 or agreements.when(promise) <= (world["day"], timing.hour(world))):
             raise ValueError("invalid_promise")
         event["promise"] = promise
+    if "proof" in msg:
+        proof = mind.receipt(world, actor, msg["proof"])
+        if proof:
+            event["proof"] = proof
+        else:
+            event["proof_unavailable"] = True
 
     if kind == "respond":
         stance = msg.get("stance")
@@ -129,6 +135,7 @@ def _message(msg, actor, site, present, active, world):
 def _remember(world, active, events, present):
     personal = {rid: [] for rid in active}
     shared = {rid: [] for rid in active}
+    actions = {e["actor"]: e for e in events if e["kind"] == "action"}
     for event in events:
         kind, actor = event["kind"], event["actor"]
         record = {"day": world["day"], "slot": world["slot"], "hour": timing.hour(world), **event}
@@ -136,7 +143,6 @@ def _remember(world, active, events, present):
         if actor in personal:
             personal[actor].append(record)
         if kind == "action" and event["ok"] and event["action"] != "wait":
-            # Witnesses see the transaction, not an actor's plan or private references.
             observed = {k: v for k, v in record.items() if k not in ("intent", "ref", "need", "duplicate_of")}
             for rid in present[event["site"]]:
                 if rid != actor:
@@ -146,6 +152,13 @@ def _remember(world, active, events, present):
             audience = world["messages"][event["id"]]["audience"]
             observed = {k: v for k, v in record.items() if k != "site"}
             observed["speaker"] = world["residents"][actor]["name"]
+            if event.get("channel") == "local":
+                # Keep the visible outcome attached even if other voices crowd out the action.
+                action = actions[actor]
+                onsite = {k: action[k] for k in ("id", "action", "ok", "site")}
+                if action["ok"] and action["details"]:
+                    onsite["details"] = action["details"]
+                observed["onsite"] = onsite
             for rid in active if audience is None else audience:
                 if rid != actor and rid in personal:
                     bucket = personal if audience is not None and len(audience) == 2 else shared
@@ -160,7 +173,7 @@ def _remember(world, active, events, present):
 
     for rid in active:
         person = world["residents"][rid]
-        mind.perceive(person, rid, shared[rid][-4:] + personal[rid])
+        mind.perceive(person, rid, shared[rid], personal[rid])
 
 
 def resolve(world: dict, intents: dict, seed: int) -> dict:
@@ -193,9 +206,10 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         if intent.get("rethink"):
             people[actor]["pursuit"]["rethink"] = True
         if actor in decisions and actor not in world.get("plans", {}):
-            people[actor].pop("lookup", None)
-            if "lookup" in intent:
-                people[actor]["lookup"] = intent["lookup"]
+            for key in ("lookup", "recall"):
+                people[actor].pop(key, None)
+                if key in intent:
+                    people[actor][key] = intent[key]
         for key in ("intent", "ref", "need"):
             if isinstance(intent.get(key), str):
                 event[key] = intent[key]

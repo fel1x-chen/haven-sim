@@ -136,7 +136,7 @@ def execute(archive: Archive, rounds: int | None, workers: int = 4, progress=Non
         for actor in sorted(intents):
             intent = intents[actor]
             choice = intent.pop("_input", {})
-            for key in ("receive_from", "after", "watch", "pursuit", "rethink"):
+            for key in ("receive_from", "after", "watch", "watch_board", "pursuit", "rethink"):
                 if key in intent:
                     choice[key] = intent[key]
             choices[actor] = choice

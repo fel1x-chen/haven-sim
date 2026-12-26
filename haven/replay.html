@@ -419,11 +419,11 @@ function selectRun(id,until){
       const entry={ev,index,requestId};
       references.set(ev.id,entry);
       if(ev.need||ev.kind==='extension'||ev.action==='invoke')evolution.push({...ev,index,day:frame.day,slot:frame.slot,requestId});
-      for(const ref of new Set([ev.ref,ev.reply_to,ev.revises].filter(Boolean)))group(replies,ref,entry);
+      for(const ref of new Set([ev.ref,ev.reply_to,ev.revises,ev.proof?.id].filter(Boolean)))group(replies,ref,entry);
       if(ev.kind==='action'){
         decisions.set(index+'/'+ev.actor,ev);
         const input=frame.choices?.[ev.actor];
-        for(const field of ['memory','experiences','reminders','journal','bulletin','results']){
+        for(const field of Object.keys(fieldName)){
           for(const ref of input?.[field]||[])group(seen,ref,{index,actor:ev.actor,id:ev.id,field});
         }
       }
@@ -596,7 +596,8 @@ function drawDaily(){
 const topics=['记忆与判断','人际往来','约定与分歧','资源控制','生存与交接'];
 const statusLabel={fulfilled:'按约完成',failed:'尝试未成',different:'执行了其他安排',absent:'无对应行动',expired:'因死亡失效',withdrawn:'本人撤回'};
 const statusOf=id=>outcomes.get(id)?.index<=cursor?statusLabel[outcomes.get(id).status]:'尚未到期';
-const fieldName={memory:'近期见闻',experiences:'旧事',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',results:'近期操作'};
+const fieldName={memory:'近期见闻',experiences:'旧事',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',results:'近期操作',onsite:'现场发言人的同轮操作',proof:'发言所附回执'};
+const origins={speech:'发言，仅证实说过',personal:'亲历',witness:'现场目击',judgment:'个人判断',receipt:'操作回执'};
 const verdicts={start:'首次打算',keep:'保留',revise:'改定',done:'自认达成',drop:'放下'};
 const triggers={start:'首次自主决策',scheduled:'到了自己选的复盘日',requested:'主动提出复盘',failed:'连续两次操作失败',repeated:'同地连续三次相同操作'};
 const personal=e=>!$('resident').value||[e.actor,recipient(e),e.about,e.delegate,e.provider,...(e.parents||[])].includes($('resident').value);
@@ -841,6 +842,13 @@ function trace(id,back=false){
   add(body,'p',date(frame)+'　'+id,'sub');
   add(body,'h2',[nameOf(e.actor),locationName(e.site),e.kind==='reflection'?'私人判断':channels[e.channel]].filter(Boolean).join(' · ')||'扩展记录').id='traceTitle';
   add(body,'p',describe(e),'message');
+  if(e.basis)add(body,'p','判断依据 · '+origins[e.basis],'sub');
+  if(isSpeech(e)){
+    add(body,'p','这是居民的原话或表态。下列操作只证明各自的结算结果。','sub');
+    if(action)links(body,'同轮操作 · 观察者视角 · '+describe(action),[action.id]);
+    if(e.proof)links(body,'本人出示的结算回执 · '+describe(references.get(e.proof.id).ev),[e.proof.id]);
+    if(e.proof_unavailable)add(body,'p','请求附上的操作无法核验，只有原话送达。','sub');
+  }
   if(e.intent)add(body,'p','当时的意图　'+e.intent,'sub');
   if(e.goal)add(body,'p','此后的目标　'+e.goal);
   if(e.outlook)add(body,'p','看法　'+e.outlook);
@@ -906,7 +914,7 @@ function trace(id,back=false){
       if(data.pursuit){
         if(r.trigger==='start')add(body,'p','本人先根据性格和基本生活条件定下打算，再看到周围的人与操作格式。','sub');
         if(r.assessment)add(body,'p','本人自评　'+r.assessment);
-        if(r.ref)links(body,'复盘依据',[r.ref]);
+        if(r.ref)links(body,'复盘依据'+(r.basis?' · '+origins[r.basis]:''),[r.ref]);
         add(body,'p',triggers[r.trigger]+' · 预定第 '+r.review_day+' 天再看。自评只代表本人判断。','sub');
       }else links(body,'上次打算',[current.action.id]);
     }
@@ -922,6 +930,7 @@ function trace(id,back=false){
       if(repairs>0)add(body,'p','本次决策含 '+repairs+' 次格式修正。','sub');
       if(data.rethink)add(body,'p','本人要求在下次自主决策前重新考虑目标。','sub');
       if(data.lookup)add(body,'p','本人查阅公告　'+data.lookup+' · '+(data.bulletin?.length||0)+' 条匹配','sub');
+      if(data.recall)add(body,'p','本人查找旧事　'+data.recall,'sub');
       for(const [key,label] of Object.entries(fieldName))links(body,label,data[key]);
       const people=Object.entries(data.contacts||{});
       if(people.length){
@@ -934,8 +943,8 @@ function trace(id,back=false){
       }
     }else if(data.source)add(body,'p',data.source==='plan'?'延续本人较早的计划，本轮未调用模型。':'离线规则基准。');
     if(data.receive_from?.length)add(body,'p','本人愿意接收　'+data.receive_from.map(nameOf).join('、'));
-    if(data.after)add(body,'p','本人设定 '+data.after+' 小时后再行动'+(data.watch?'，关注 '+data.watch:'')+'。');
-    if(action.id!==id)links(body,'同轮行动',[action.id]);
+    if(data.after)add(body,'p','本人设定 '+data.after+' 小时后再做决定'+(data.watch?'，关注工具 '+data.watch:'')+(data.watch_board?'，关注公告中的“'+data.watch_board+'”':'')+'。');
+    if(action.id!==id&&!isSpeech(e))links(body,'同轮行动',[action.id]);
     if(action.can_give){
       add(body,'p','到达后同地且明确同意接收　'+Object.entries(action.can_give).map(([r,n])=>nameOf(r)+' 最多 '+n+' 份').join('、'),'indent');
       add(body,'p','这是观察者按到场时库存和背包空间核算的机会。居民做决定时尚不知道其他人的同步选择。','sub');

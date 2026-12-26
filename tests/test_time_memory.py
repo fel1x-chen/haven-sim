@@ -53,8 +53,10 @@ class TimeTests(unittest.TestCase):
         usage = {"prompt_tokens": 10, "completion_tokens": 1}
         with patch("haven.brains.request_json", side_effect=[(valid | {"site": "farms"}, usage), (valid, usage)]):
             self.assertEqual(brains.decide(view)[0], valid)
+        brains._validate(valid | {"after": 24, "plan": [WAIT], "watch_board": "North"})
         for fields in ({"after": 0}, {"after": True}, {"after": 169}, {"watch": "Lab"},
-                       {"after": 1, "plan": [WAIT]}, {"plan": [WAIT | {"reflection": {"note": "x"}}]}):
+                       {"watch_board": "x"}, {"watch_board": " ", "after": 24},
+                       {"plan": [WAIT | {"reflection": {"note": "x"}}]}):
             with self.subTest(fields=fields), self.assertRaises(brains.DecisionError):
                 brains._validate(valid | fields)
 

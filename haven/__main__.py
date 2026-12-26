@@ -12,6 +12,7 @@ import sys
 from . import brains, daily, developer, extensions, report, runner, timing
 from .archive import Archive
 from .population import new_world
+from .verify import verify
 
 
 def _positive(value):
@@ -27,6 +28,7 @@ def _parser():
     run = commands.add_parser("run", help="新建模拟，默认通过 DeepSeek 决策")
     resume = commands.add_parser("resume", help="接着上次存档继续，保留原决策模式")
     export = commands.add_parser("report", help="离线导出既有回放")
+    check = commands.add_parser("verify", help="离线重放已存决策并逐轮核对结算，仅读取存档")
     residents = commands.add_parser("residents", help="只读查看最近结算后的居民、模型和个人属性")
     manage = commands.add_parser("extensions", help="查看居民需求、验证结果和审核状态")
     manage.add_argument("--ref", help="需求事件编号，如 E8")
@@ -36,7 +38,7 @@ def _parser():
     action.add_argument("--reject", metavar="理由", help="驳回候选工具")
     action.add_argument("--disable", metavar="理由", help="下一日停用，保留历史")
     action.add_argument("--enable", action="store_true", help="次日恢复已停用的同一版本，沿用记录和余额")
-    for command in (run, resume, export, manage, residents):
+    for command in (run, resume, export, manage, residents, check):
         command.add_argument("--db", type=Path, default=Path("runs/haven.db"),
                              help="SQLite 存档，默认 runs/haven.db")
     for command in (run, resume):
@@ -160,6 +162,12 @@ def main(argv=None):
     if create and args.population > 100:
         parser.error("初始人口上限为 100 人。")
     try:
+        if args.command == "verify":
+            count, legacy = verify(args.db)
+            print(f"离线核对通过 · 共 {count} 轮结算")
+            if legacy:
+                print("旧版存档核对行动与交流，私人反思不核对内容与结果。居民状态仅比对生死、年龄、地点、粮食和体力。")
+            return
         if create:
             metadata = {
                 "mode": "baseline" if args.baseline else "deepseek",
@@ -170,6 +178,7 @@ def main(argv=None):
                 metadata["extensions"] = args.extensions or "review"
                 metadata["hunger_feedback"] = True
                 metadata["autonomy"] = True
+                metadata["grounded"] = True
             elif args.extensions not in (None, "off"):
                 parser.error("离线基准不能启用模型开发。")
             _require_key(metadata["mode"])
@@ -225,6 +234,11 @@ def main(argv=None):
             output.write_text(html, encoding="utf-8")
             print(f"累计 {len(history)} 轮　居民模型调用 {usage['calls']} 次　"
                   f"输入 {usage['prompt_tokens']} tokens　输出 {usage['completion_tokens']} tokens")
+            inputs = [c["usage"] for f in history for c in f.get("choices", {}).values() if "usage" in c]
+            if inputs and all("cached" in u for u in inputs):
+                cached = sum(u["cached"] for u in inputs)
+                total = sum(u["prompt_tokens"] for u in inputs)
+                print(f"已结算居民输入　缓存命中 {cached} tokens（{cached / total:.1%}）　未命中 {total - cached} tokens")
             attempts = [u for p in world.get("projects", {}).values() for u in p.get("attempts", [])]
             _print_cost("扩展开发", [u for u in attempts if u.get("role") != "reviewer"])
             _print_cost("代码审核", [u for u in attempts if u.get("role") == "reviewer"])
