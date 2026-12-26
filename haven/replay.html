@@ -596,7 +596,7 @@ function drawDaily(){
 const topics=['记忆与判断','人际往来','约定与分歧','资源控制','生存与交接'];
 const statusLabel={fulfilled:'按约完成',failed:'尝试未成',different:'执行了其他安排',absent:'无对应行动',expired:'因死亡失效',withdrawn:'本人撤回'};
 const statusOf=id=>outcomes.get(id)?.index<=cursor?statusLabel[outcomes.get(id).status]:'尚未到期';
-const fieldName={memory:'近期见闻',experiences:'旧事',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',results:'近期操作',onsite:'现场发言人的同轮操作',proof:'发言所附回执'};
+const fieldName={memory:'近期见闻',experiences:'旧事',trials:'本人早先的尝试',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',results:'近期操作',onsite:'现场发言人的同轮操作',proof:'发言所附回执'};
 const origins={speech:'发言，仅证实说过',personal:'亲历',witness:'现场目击',judgment:'个人判断',receipt:'操作回执'};
 const verdicts={start:'首次打算',keep:'保留',revise:'改定',done:'自认达成',drop:'放下'};
 const triggers={start:'首次自主决策',scheduled:'到了自己选的复盘日',requested:'主动提出复盘',failed:'连续两次操作失败',repeated:'同地连续三次相同操作'};
@@ -629,7 +629,7 @@ function compare(){
     const values=[variety(es.filter(e=>e.kind==='action')),
       count(es,e=>e.ok&&e.action==='make')+' / '+count(es,e=>e.ok&&e.action==='handle'),
       frames.at(-1)?.population,count(es,e=>(e.kind==='night'&&!e.ate)||(e.kind==='care'&&!e.qty)),
-      count(es,isGift),frames.at(-1)?.stock,inputs.some(v=>v.source==='model')?count(inputs,v=>v.experiences?.length):'—',
+      count(es,isGift),frames.at(-1)?.stock,inputs.some(v=>v.source==='model')?count(inputs,v=>v.experiences?.length||v.trials?.length):'—',
       distinct(es.filter(e=>e.action==='route'&&e.ok).map(e=>e.actor)),count(es,e=>e.channel==='direct')];
     for(const v of values)add(row,'td',v??'—');
   }
@@ -689,18 +689,22 @@ function research(){
       sample(e,nameOf(e.actor)+' · '+e.goal);
   }else if(theme===topics[0]){
     const acts=es.filter(e=>e.kind==='action'&&(!who||e.actor===who)&&inputOf(e)?.source==='model');
-    const recalled=acts.filter(e=>inputOf(e).experiences?.length);
-    const explicit=recalled.filter(e=>e.ref&&inputOf(e).experiences.includes(e.ref));
+    const past=e=>{
+      const c=inputOf(e);
+      return (c?.experiences||[]).concat(c?.trials||[]);
+    };
+    const recalled=acts.filter(e=>past(e).length);
+    const explicit=recalled.filter(e=>e.ref&&past(e).includes(e.ref));
     const notes=es.filter(e=>e.kind==='reflection'&&e.ok&&(!who||e.actor===who));
-    const week=count(recalled,e=>inputOf(e).experiences.some(id=>e.day-rounds[references.get(id).index].day>=7));
+    const week=count(recalled,e=>past(e).some(id=>e.day-rounds[references.get(id).index].day>=7));
     summary('旧事重新进入决策 / 模型决策',recalled.length+' / '+acts.length,
       '其中 '+week+' 次含至少 7 天前的经历。行动直接引用旧事 '+explicit.length+' 次，日记明确修正原判断 '+count(notes,e=>e.revises)+' 次。进入输入不能证明影响了选择。',recalled,'旧事重现次数');
     heading='改观、引用与旧事重现';
     for(const e of notes.toReversed())if(e.revises)sample(e,nameOf(e.actor)+' 修正了 '+e.revises+' · '+e.note);
     for(const e of explicit.toReversed())sample(e,nameOf(e.actor)+' 的行动引用 '+e.ref+' · '+(e.intent||describe(e)));
-    for(const e of notes.toReversed())if(!e.revises&&inputOf(e)?.experiences?.includes(e.ref))
+    for(const e of notes.toReversed())if(!e.revises&&past(e).includes(e.ref))
       sample(e,nameOf(e.actor)+' 的判断引用 '+e.ref+' · '+e.note);
-    for(const e of notes.toReversed())if(!e.revises&&e.about&&!inputOf(e)?.experiences?.includes(e.ref))
+    for(const e of notes.toReversed())if(!e.revises&&e.about&&!past(e).includes(e.ref))
       sample(e,nameOf(e.actor)+' 对 '+nameOf(e.about)+' · '+e.note);
     if(!samples.length)for(const e of notes.toReversed())sample(e,nameOf(e.actor)+' · '+e.note);
   }else if(theme===topics[1]){
@@ -843,6 +847,7 @@ function trace(id,back=false){
   add(body,'h2',[nameOf(e.actor),locationName(e.site),e.kind==='reflection'?'私人判断':channels[e.channel]].filter(Boolean).join(' · ')||'扩展记录').id='traceTitle';
   add(body,'p',describe(e),'message');
   if(e.basis)add(body,'p','判断依据 · '+origins[e.basis],'sub');
+  if(e.unapplied)add(body,'p','仅记入个人经历。未采用附加评价或修正 · '+(reasons[e.unapplied.reason]||e.unapplied.reason),'sub');
   if(isSpeech(e)){
     add(body,'p','这是居民的原话或表态。下列操作只证明各自的结算结果。','sub');
     if(action)links(body,'同轮操作 · 观察者视角 · '+describe(action),[action.id]);
@@ -850,6 +855,7 @@ function trace(id,back=false){
     if(e.proof_unavailable)add(body,'p','请求附上的操作无法核验，只有原话送达。','sub');
   }
   if(e.intent)add(body,'p','当时的意图　'+e.intent,'sub');
+  if(e.kind==='action'&&data?.expect)add(body,'p','行动前的个人预期　'+data.expect,'indent');
   if(e.goal)add(body,'p','此后的目标　'+e.goal);
   if(e.outlook)add(body,'p','看法　'+e.outlook);
   if(e.delegate)add(body,'p','委托对象　'+nameOf(e.delegate)+' · 尚需本人行动');
@@ -931,7 +937,18 @@ function trace(id,back=false){
       if(data.rethink)add(body,'p','本人要求在下次自主决策前重新考虑目标。','sub');
       if(data.lookup)add(body,'p','本人查阅公告　'+data.lookup+' · '+(data.bulletin?.length||0)+' 条匹配','sub');
       if(data.recall)add(body,'p','本人查找旧事　'+data.recall,'sub');
-      for(const [key,label] of Object.entries(fieldName))links(body,label,data[key]);
+      const compared=new Set();
+      if(data.practice){
+        const {latest,successes,failures,examples}=data.practice;
+        add(body,'p','选择前，本人同类操作成功 '+successes+' 次，失败 '+failures+' 次。');
+        for(const ref of [latest,...examples]){
+          const {ev,index:i}=references.get(ref);
+          const label=ref===latest?'回想的操作':'对照记录';
+          links(body,label+' · '+date(rounds[i])+' · '+locationName(ev.site)+' · '+describe(ev),[ref]);
+          compared.add(ref);
+        }
+      }
+      for(const [key,label] of Object.entries(fieldName))links(body,label,data[key]?.filter(ref=>!compared.has(ref)));
       const people=Object.entries(data.contacts||{});
       if(people.length){
         const block=add(body,'details','');
@@ -1219,6 +1236,17 @@ function drawPerson(){
       const row=add(history,'p','第 '+e.day+' 天 · '+verdicts[r.verdict||'start']+'　');
       inspectButton(row,e.id);
       add(row,'span',r.assessment||r.goal||r.interest);
+    }
+  }
+  const predictions=prefix.filter(e=>e.actor===id&&e.kind==='action'&&inputOf(e)?.expect);
+  if(predictions.length){
+    const block=add($('profile'),'details','');
+    add(block,'summary','个人预期与结算 · '+predictions.length+' 条');
+    for(const e of predictions.toReversed()){
+      const row=add(block,'p','第 '+e.day+' 天　');
+      inspectButton(row,e.id);
+      add(row,'span',inputOf(e).expect);
+      add(block,'div','结算　'+locationName(e.site)+' · '+describe(e),'sub');
     }
   }
   const notes=prefix.filter(e=>e.actor===id&&e.kind==='reflection'&&e.ok);

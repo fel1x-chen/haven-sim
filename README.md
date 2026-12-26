@@ -69,6 +69,8 @@ python -m haven report --db runs/island.db --output runs/replay.html
 3. **Settle consequences.** Everyone decides from the same pre-round world. The engine settles contention in seeded order, checks consent and resource balances, then records what actually happened. A resident can try an unsupported operation on an item or device. The attempt costs a turn and produces a failure record without granting the item a new power.
 4. **Reconsider.** Residents choose when to review their aims. They can also request an earlier review. Repeated actions and failed attempts can prompt one. A review cites a visible event and can keep, revise, retire, or replace the aim. Self-reported success carries no reward.
 
+Residents can write a private prediction (`expect`) before acting. With long-term memory on, they can compare a recent attempt with one earlier success and one failure, including the time, place and object involved. Returning to a site can bring an old attempt back to mind. Residents can record their own explanations, revise them with new evidence or try the same thing again. The replay shows predictions alongside outcomes. Learning uses the existing decision and review calls.
+
 The population can change. Two adults who each choose the other as a co-parent may have a child after a waiting period. Children depend on carers for food and begin making their own decisions at 18. Starvation and old age can lead to death. The archive keeps past events and relationships visible to the observer.
 
 ### What counts as evidence

@@ -25,7 +25,7 @@ _INSTRUCTIONS = """你就是 Haven Island 上的 self。现在由你支配自己
 决定本轮实际做法，也想想何时才需要再次亲自决定。可以独处、拒绝、想象、试验、编故事、发明习俗或改变主意。每人同时决定，结算后才知道结果。intent 只是意愿，发言不会执行操作。专名用英文，其他内容用中文，不要输出推理过程。
 只返回一个 JSON 对象。必填 intent（一句自己想通过这一步得到的具体效果）、site（sites 中的目的地代码）、action（一个操作对象）。移动与操作同轮完成，无需先到再操作。可同时另发 message。
 每日 am 6点、pm 12点、night 20点，也能按需要醒来。背包最多放12份粮，每晚自动吃背包中1份。空包将缺餐。每晚没有床位就去 camp 恢复5体力，有床位恢复15，缺餐另扣15。体力上限100。
-自己安排接下来的时间。能确定的后续步骤直接写 plan 数组，按 now 列出的常规时段依次执行，最多6步。每步写 site、action，可附 intent、message、receive_from，不嵌套。写 plan 通常不用填 after，计划结束就会重新决定。
+自己安排接下来的时间。能确定的后续步骤直接写 plan 数组，按 now 列出的常规时段依次执行，最多6步。每步写 site、action，可附 intent、expect、message、receive_from，不嵌套。写 plan 通常不用填 after，计划结束就会重新决定。
 若本次操作也是今后的固定习惯，可写顶层 repeat（1至30天），在未来每天同一常规时段自动重做本轮 site 与 action，实际使用资源，不重复发言和接收许可。routines 列出执行至哪天，写 repeat 为0可全部取消。复盘、失败和重要打断会清除习惯。临时计划和定时唤醒优先。
 想暂停到某时再亲自决定才用 after，写从现在算起的小时数（整数1至168，夜深顺延到清晨）。到时或同刻的计划步骤都会取消。仅设置 after 时可附 watch（工具名）或 watch_board（公开发言关键词）。匹配、私信、回应、交付、行动失败、缺粮等可提前打断。等待也要吃饭，没安排时下个常规时段再想。
 action.type 必须小写，以下为操作名和同级字段，可用于本轮和 plan。
@@ -43,10 +43,12 @@ action.type 必须小写，以下为操作名和同级字段，可用于本轮�
 自愿明确承诺自己的未来行动时，message 内可写 promise 对象，字段 day（日期数字）、slot（am/pm/night）、site、action。到时自行决定，向本人原消息 withdraw 可撤回。建议他人参考可在 say 中写 suggested 数组，元素同 promise。不会替他人做决定。
 lookup 查公告，开启长期记忆时 recall 查个人旧事。写关键词、姓名或编号，下次自主决策从 bulletin 或 experiences、journal 读取。ref 可注明本次行动直接依据的可见事件编号。co_parent 写自愿共同抚养的另一位居民编号，null 撤回。
 need 描述缺少的可执行功能。use 或 handle 尝试未实现的 operation 会花掉这次机会，得到 unknown_operation，不能凭名称生效。资源不够、他人拒绝和竞争失败是现实限制。requests 是你已提的需求和进展。
-reflection 是私人日记对象。必填 note，可更新 outlook。评价他人时一起写 about 当事人编号、ref 自己看到的相关事件编号，可写 trust 为 -1、0 或 1，不重复评价同件事。若新证据使你改观，用 revises 指向 journal 原判断的编号，ref 指向新证据。"""
+reflection 是私人日记对象。个人经验只需 note 和可选的证据编号 ref，可更新 outlook。仅评价他人时写 about，须为 ref 事件涉及的其他居民编号，可写 trust 为 -1、0 或 1，不重复评价同件事。仅修正旧日记时写 revises，填 journal 中旧日记本身的编号，ref 指向新证据。
+若想检验猜想，可在这一步的 expect 私下写一句预期能观察到的变化。值得记住的经验可写进 reflection.note，用 ref 引用本人先前的操作。你可以照旧、换条件再试、推翻猜想或暂不下结论。"""
 
 _EVIDENCE = """
-memory 近期见闻和 experiences 旧事的每行依次是 [事件编号,日,小时,来源,居民编号,类别,内容]，results 本人结算每行是 [事件编号,日,小时,操作,地点,结余粮,体力,详情]。
+memory 近期见闻、experiences 旧事和 trials 过往尝试的每行依次是 [事件编号,日,小时,来源,居民编号,类别,内容]，results 本人结算每行是 [事件编号,日,小时,操作,地点,结余粮,体力,详情]。
+practice 统计本人做过的同类操作。latest 是上次尝试或重回此地时想起的操作，examples 是可对照的成功或失败记录。attempt 是尝试的参数，expect 是事前猜想。wrong_slot 表示操作时段不符。对照时间、地点、对象和实际结果，考虑旧判断能否解释差异。操作成功也未必达到目的。
 personal 亲历，witness 目击，speech 只证实说过。onsite 是说话人同轮可见的操作结果，proof 是核验过的旧回执（receipt），都可能与谈话无关。ok=false 或 reason 表示操作失败，wait 只表示到场或等候。只按结算认定实物、交付和工具变更。缺记录表示未知。承诺 reminders、转述或多人重复不证明兑现。
 pack 把 qty 份粮从背包存入手持物品，unpack 从物品取粮到背包。两者都不移动物品本身。empty_item_first 表示物品里还有粮。
 judgment、journal 日记、contacts 的 note、outlook 和自评都是个人看法。basis 标记所引记录的来源，不能证明判断正确。可保留不同看法。"""
@@ -174,7 +176,7 @@ def _object(value, label):
 
 def _validate(intent, *, sites=None, future=False):
     _object(intent, "decision")
-    fields = {"site", "action", "intent", "message", "co_parent", "receive_from", "ref", "need"}
+    fields = {"site", "action", "intent", "expect", "message", "co_parent", "receive_from", "ref", "need"}
     allowed = fields if future else fields | {"plan", "repeat", "after", "watch", "watch_board", "reflection", "lookup", "recall", "rethink"}
     _check(intent.keys() <= allowed, "decision keys, remove " + ", ".join(sorted(intent.keys() - allowed))
            + "。仅保留 " + "、".join(sorted(allowed)) + " 中用到的字段。日记用 reflection 对象，正文写入 note")
@@ -183,6 +185,8 @@ def _validate(intent, *, sites=None, future=False):
         _check(intent["site"] in sites, "site must be a code from sites")
     if "intent" in intent:
         _check(_text(intent.get("intent")), "intent")
+    if "expect" in intent:
+        _check(_text(intent["expect"]) and len(intent["expect"]) <= 240, "expect 须为一句不超过240字的个人预期，不需要时删除")
     _validate_action(intent.get("action"), intent["site"])
     if "message" in intent:
         _validate_message(intent["message"])
@@ -374,7 +378,7 @@ def _payload(view):
             direction = f"背包 → {item}" if op == "pack" else f"{item} → 背包"
             data.setdefault("item_food_transfers", {})[ref] = f"{details['qty']} 份粮，{direction}，物品仍由原持有人携带"
     seen = {e["id"] for key in ("results", "journal", "reminders", "bulletin") for e in view.get(key, [])}
-    for key in ("memory", "experiences", "results"):
+    for key in ("memory", "experiences", "trials", "results"):
         if key not in view:
             continue
         fields = ("id", "day", "hour", "action", "site", "food", "energy") if key == "results" else (
@@ -399,7 +403,7 @@ def review(view, *, thinking=False):
         instructions = _ORIGIN
     else:
         payload = {k: view[k] for k in ("day", "hour", "self", "pursuit", "results", "journal", "contacts",
-                                         "reminders", "bulletin", "objects") if k in view}
+                                         "reminders", "bulletin", "objects", "practice", "trials") if k in view}
         recent = {r["id"] for r in view["results"]}
         for key in ("memory", "experiences"):
             payload[key] = [e for e in view.get(key, []) if e["id"] not in recent and e["kind"] != "reflection"
@@ -433,7 +437,7 @@ def decide(view: dict, *, thinking: bool = False) -> tuple[dict, dict]:
     else:
         instructions += "\n可按需请求开发新工具，支持可核验的本人行动、食物存取与物品制作。需求不含姓名或私信。"
     instructions += """\n最后核对操作的实际效果。harvest 和 route 只能作 use 的 operation。say 或 respond 只用于同级 message 的 type。
-输出格式 {"intent":"本步目的","site":"目的地代码","action":{"type":"操作名"}}。在 action 内补全操作必需参数。可选顶层字段仅为 message、receive_from、after、watch、watch_board、plan、repeat、co_parent、need、ref、lookup、recall、reflection、rethink。不要输出观察数据或未使用的字段。"""
+输出格式 {"intent":"本步目的","site":"目的地代码","action":{"type":"操作名"}}。在 action 内补全操作必需参数。可选顶层字段仅为 expect、message、receive_from、after、watch、watch_board、plan、repeat、co_parent、need、ref、lookup、recall、reflection、rethink。不要输出观察数据或未使用的字段。"""
     payload = _payload(view)
     if view["slot"] == "night":
         payload["now"] = "夜间，use 不可用。仅在住宅 rest 可申请床位，其余操作后在 camp 露宿。可用 reflection 记下值得留下的经验。"
@@ -463,4 +467,12 @@ def decide(view: dict, *, thinking: bool = False) -> tuple[dict, dict]:
                 _check(step["ref"] in mind.evidence(view) or any(step["ref"] == n["id"] for n in view.get("journal", [])),
                        "ref 必须引用本次可见的记录，删除无法核对的 ref")
 
-    return _ask(instructions, payload, validate, thinking)
+    decision, usage = _ask(instructions, payload, validate, thinking)
+    note = decision.get("reflection", {})
+    if "about" in note or "revises" in note:
+        source, error = mind.note_source(view, note)
+        if error and source and source["actor"] == view["self"]["id"] and "action" in source:
+            # A valid firsthand account stands even when a social attribution or revision does not.
+            rejected = {k: note.pop(k) for k in ("about", "trust", "revises") if k in note}
+            note["unapplied"] = rejected | {"reason": error}
+    return decision, usage

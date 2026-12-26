@@ -3,8 +3,6 @@
 from copy import deepcopy
 from itertools import chain
 
-from . import timing
-
 
 def review_reason(view):
     """Revisit an aim at a decision, never advance the clock or pick an action."""
@@ -56,7 +54,7 @@ def receipt(world, actor, ref):
 def evidence(view):
     """Only index what reached this resident. A quoted event number grants no access."""
     records = {}
-    for key in ("memory", "experiences", "reminders", "bulletin"):
+    for key in ("memory", "experiences", "trials", "reminders", "bulletin"):
         for e in view.get(key, []):
             records[e["id"]] = e
             if "onsite" in e:
@@ -70,25 +68,37 @@ def evidence(view):
     return records
 
 
-def reflect(world, actor, idea, view):
-    person = world["residents"][actor]
-    event = {"kind": "reflection", "actor": actor, "site": person["site"], "ok": False}
+def note_source(view, idea):
+    """Check links against the writer's evidence before any relationship can change."""
     ref = idea.get("ref")
     if not ref and ("about" in idea or "revises" in idea):
-        return event | {"reason": "missing_evidence"}
+        return None, "missing_evidence"
     source = evidence(view).get(ref) if ref else None
     if ref and not source:
-        return event | {"reason": "unknown_memory"}
+        return None, "unknown_memory"
     other = idea.get("about")
     if "revises" in idea:
         old = next((n for n in view.get("journal", []) if n["id"] == idea["revises"]), None)
         if not old or old.get("replaced_by") or not source or ref == old.get("ref"):
-            return event | {"reason": "invalid_revision"}
+            return source, "invalid_revision"
         if old.get("about") and old["about"] != other:
-            return event | {"reason": "not_involved"}
+            return source, "not_involved"
+    if other and (other == view["self"]["id"] or other not in _people(source)
+                  or (source.get("ok") is False and source["actor"] != other)):
+        return source, "not_involved"
+    return source, None
+
+
+def reflect(world, actor, idea, view):
+    person = world["residents"][actor]
+    event = {"kind": "reflection", "actor": actor, "site": person["site"], "ok": False}
+    source, error = note_source(view, idea)
+    if error:
+        return event | {"reason": error}
+    ref = idea.get("ref")
+    other = idea.get("about")
     if other:
-        if ((source.get("ok") is False and source["actor"] != other) or other not in _people(source) or other == actor
-                or other not in world["residents"]):
+        if other not in world["residents"]:
             return event | {"reason": "not_involved"}
         if any(n.get("ref") == ref and n.get("about") == other for n in person.get("journal", [])):
             return event | {"reason": "already_reflected"}
@@ -105,20 +115,31 @@ def reflect(world, actor, idea, view):
     return event
 
 
+def personal_action(person, record, decision):
+    """Keep expectations and unsuccessful attempts out of witness accounts and receipts."""
+    private = {}
+    if "expect" in decision:
+        private["expect"] = decision["expect"]
+    if not record["ok"] and isinstance(decision.get("action"), dict):
+        action = decision["action"]
+        fields = ("operation", "item", "to", "qty", "device", "container", "bed", "name", "materials", "items", "args")
+        attempt = {k: action[k] for k in fields if k in action and k not in record["details"]}
+        if attempt:
+            private["attempt"] = attempt
+    if "pursuit" in person:
+        result = {k: record[k] for k in ("id", "day", "hour", "action", "site")}
+        result.update(private, food=person["food"], energy=person["energy"])
+        if not record["ok"]:
+            result["reason"] = record["reason"]
+        if record["details"]:
+            result["details"] = record["details"]
+        person["results"] = (person.get("results", []) + [result])[-6:]
+    return record | private
+
+
 def remember(world, events):
     for e in events:
         kind, actor = e["kind"], e["actor"]
-        if kind == "action":
-            person = world["residents"][actor]
-            if "pursuit" in person:
-                result = {k: e[k] for k in ("id", "action", "site")}
-                result.update(day=world["day"], hour=timing.hour(world),
-                              food=person["food"], energy=person["energy"])
-                if not e["ok"]:
-                    result["reason"] = e["reason"]
-                if e["details"]:
-                    result["details"] = e["details"]
-                person["results"] = (person.get("results", []) + [result])[-6:]
         if kind == "reflection" and e["ok"]:
             journal = world["residents"][actor].setdefault("journal", [])
             if "revises" in e:
@@ -199,6 +220,62 @@ def _bulletin(world, query):
     return results
 
 
+def _practice(person, actor, recalled):
+    """Compare an operation with this resident's own history, including contrary outcomes."""
+    recent = person.get("results", [])
+    if not recent:
+        return
+    own = [e for e in chain(person.get("episodes", []), person["memory"])
+           if e["kind"] == "action" and e["actor"] == actor and (e["action"] != "wait" or "expect" in e)]
+    # An uneventful arrival can bring back a prior attempt before the resident tries again.
+    latest = recent[-1]
+    if latest["action"] == "wait" and "expect" not in latest:
+        latest = next((e for e in reversed(own) if e["site"] == person["site"]), None)
+        if not latest:
+            return
+
+    def parameters(e):
+        return e.get("details", {}) | e.get("attempt", {})
+
+    def operation(e):
+        kind = e["action"]
+        if kind in ("handle", "use", "invoke"):
+            args = parameters(e)
+            return kind, args.get("operation"), args.get("name") if kind == "invoke" else None
+        return kind
+
+    target = operation(latest)
+    history = [e for e in own if operation(e) == target]
+    ids = {e["id"] for e in history}
+    note = next((n for n in reversed(person.get("journal", []))
+                 if n.get("ref") in ids and "replaced_by" not in n), None)
+    if note and note not in recalled["journal"]:
+        recalled["journal"].append(note)
+    params = parameters(latest)
+
+    def similarity(e):
+        other = parameters(e)
+        matches = sum(k in params and params[k] == other.get(k)
+                      for k in ("item", "to", "container", "bed", "device", "name"))
+        return matches, e["site"] == latest["site"], e["hour"] == latest["hour"], e["day"], e["hour"]
+
+    others = [e for e in history if e["id"] != latest["id"]]
+    examples = []
+    for outcome in (True, False):
+        sample = max((e for e in others if e["ok"] == outcome), key=similarity, default=None)
+        if sample:
+            examples.append(sample)
+    seen = {e["id"] for e in chain(recent, person["memory"], recalled["experiences"])}
+    trials = [e for e in [latest, *examples] if e["id"] not in seen]
+    if not examples and not trials:
+        return
+    successes = sum(e["ok"] for e in history)
+    recalled["practice"] = {"latest": latest["id"], "successes": successes, "failures": len(history) - successes,
+                            "examples": [e["id"] for e in examples]}
+    if trials:
+        recalled["trials"] = trials
+
+
 def recall(world, actor, nearby):
     person = world["residents"][actor]
     contacts = person.get("contacts", {})
@@ -247,8 +324,10 @@ def recall(world, actor, nearby):
             if query.startswith("e") and query[1:].isdigit():
                 return query.upper() in ids
             return (query.upper() in _people(e) or query in world["residents"][e["actor"]]["name"].casefold()
-                    or any(query in e.get(k, "").casefold() for k in ("text", "action", "site", "reason"))
-                    or query in e.get("details", {}).get("name", "").casefold())
+                    or any(query in e.get(k, "").casefold() for k in ("text", "action", "site", "reason", "expect"))
+                    or any(query in str(fields.get(k, "")).casefold()
+                           for fields in (e.get("details", {}), e.get("attempt", {}))
+                           for k in ("name", "operation", "item")))
 
         def rank(e):
             people = _people(e) - {actor}
@@ -276,6 +355,7 @@ def recall(world, actor, nearby):
                 recalled[-1] = fact
         result["experiences"] = recalled
         relevant.update(e["actor"] for e in recalled)
+        _practice(person, actor, result)
     if world.get("relationships", True):
         ranked = sorted(contacts.keys() & relevant, key=lambda rid: (rid in focus, rid in here,
                         contacts[rid]["last_day"], abs(contacts[rid]["trust"]), rid), reverse=True)
@@ -286,9 +366,11 @@ def recall(world, actor, nearby):
 def audit(view):
     """Exact identifiers supplied to the model. Never regenerate these from a later snapshot."""
     result = {"nearby": list(view["nearby"])}
-    for field in ("memory", "experiences", "reminders", "journal", "bulletin", "results"):
+    for field in ("memory", "experiences", "trials", "reminders", "journal", "bulletin", "results"):
         if view.get(field):
             result[field] = [e["id"] for e in view[field]]
+    if "practice" in view:
+        result["practice"] = view["practice"]
     for field in ("onsite", "proof"):
         ids = [e[field]["id"] for key in ("memory", "experiences", "reminders", "bulletin")
                for e in view.get(key, []) if field in e]

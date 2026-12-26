@@ -134,7 +134,7 @@ def _message(msg, actor, site, present, active, world):
     return event, audience
 
 
-def _remember(world, active, events, present):
+def _remember(world, active, events, present, decisions):
     personal = {rid: [] for rid in active}
     shared = {rid: [] for rid in active}
     actions = {e["actor"]: e for e in events if e["kind"] == "action"}
@@ -142,7 +142,9 @@ def _remember(world, active, events, present):
         kind, actor = event["kind"], event["actor"]
         record = {"day": world["day"], "slot": world["slot"], "hour": timing.hour(world), **event}
         record.pop("can_give", None)
-        if actor in personal:
+        if kind == "action":
+            personal[actor].append(mind.personal_action(world["residents"][actor], record, decisions[actor]))
+        elif actor in personal:
             personal[actor].append(record)
         if kind == "action" and event["ok"] and event["action"] != "wait":
             observed = {k: v for k, v in record.items() if k not in ("intent", "ref", "need", "duplicate_of")}
@@ -267,7 +269,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         raise RuntimeError("Food balance mismatch")
     if objects.matter(world) != matter:
         raise RuntimeError("Material balance mismatch")
-    _remember(world, active, events, present)
+    _remember(world, active, events, present, decisions)
     mind.remember(world, events)
     outcomes = agreements.settle(world, events, decisions, day, hour)
     timing.advance(world, decisions, events)

@@ -8,6 +8,106 @@ from tests.test_society import USAGE, WAIT, say, step
 
 
 class EvidenceTests(TestCase):
+    def test_bad_attribution_cannot_discard_a_personal_lesson_or_change_trust(self):
+        w = new_world(2)
+        failed = {"site": "A", "action": {"type": "use", "device": "A", "operation": "harvest"}}
+        step(w)
+        frame = step(w, R001=failed)
+        ref = next(e["id"] for e in frame["events"] if e["actor"] == "R001")
+        view = engine.observation(w, "R001")
+        for extra in ({"about": "R002", "trust": -1}, {"revises": ref}):
+            answer = failed | {"reflection": {"note": "Perhaps time matters", "ref": ref, **extra}}
+            with patch("haven.brains.request_json", return_value=(answer, USAGE)) as ask:
+                choice, _ = brains.decide(view)
+            self.assertEqual(ask.call_count, 1)
+            self.assertEqual(choice["action"], failed["action"])
+            branch = json.loads(json.dumps(w))
+            result = step(branch, R001=choice)
+            note = next(e for e in result["events"] if e["kind"] == "reflection")
+            self.assertTrue(note["ok"])
+            self.assertLessEqual(extra.items(), note["unapplied"].items())
+            self.assertEqual((note["note"], note["ref"], note["basis"]), ("Perhaps time matters", ref, "personal"))
+            self.assertTrue({"trust_now", "about", "revises"}.isdisjoint(note))
+            self.assertNotIn("R002", branch["residents"]["R001"].get("contacts", {}))
+
+    def test_returning_after_a_long_absence_recalls_a_failure_and_allows_revision(self):
+        w = new_world(1)
+        w["demography"] = "fixed"
+        aim = {"interest": "shelter", "tradeoff": "travel", "day": 1, "hour": 6, "review_day": 20}
+        bed = {"site": "H01", "action": {"type": "rest", "bed": "H01"}}
+        first = step(w, R001=bed | {"pursuit": aim, "expect": "I can rest here now"})
+        failure = first["events"][0]["id"]
+        memo = step(w, R001={"reflection": {"note": "Maybe this house is closed", "ref": failure}})
+        old = memo["events"][-1]["id"]
+        for _ in range(14):
+            step(w, R001={"reflection": {"note": "Other business"}})
+
+        w = json.loads(json.dumps(w))
+        step(w, R001={"site": "H01"})
+        view = engine.observation(w, "R001")
+        self.assertEqual(view["slot"], "night")
+        self.assertEqual(view["trials"][0]["expect"], "I can rest here now")
+        self.assertIn(old, mind.audit(view)["journal"])
+        self.assertEqual(mind.audit(view)["trials"], [failure])
+        retry = bed | {"intent": "Try at night", "expect": "A bed", "ref": failure}
+        with patch("haven.brains.request_json", return_value=(retry, USAGE)) as ask:
+            chosen, _ = brains.decide(view)
+        self.assertEqual(ask.call_count, 1)
+        success = step(w, R001=chosen)["events"][0]
+        self.assertTrue(success["ok"])
+        view = engine.observation(w, "R001")
+        self.assertEqual(view["practice"], {"latest": success["id"], "successes": 1, "failures": 1,
+                                            "examples": [failure]})
+        review = {"verdict": "keep", "days": 3, "ref": failure, "assessment": "Time might matter"}
+        with patch("haven.brains.request_json", return_value=(review, USAGE)) as ask:
+            decision, _ = brains.review(view)
+        self.assertEqual(decision["basis"], "personal")
+        payload = ask.call_args.args[1]
+        self.assertEqual(payload["trials"][0][0], failure)
+        self.assertEqual(payload["practice"], view["practice"])
+        correction = {"note": "It was open at night", "revises": old, "ref": success["id"]}
+        revised = step(w, R001={"reflection": correction})["events"][-1]
+        self.assertTrue(revised["ok"])
+        for _ in range(3):
+            step(w, R001={"reflection": {"note": "Other business"}})
+        step(w, R001={"site": "H01"})
+        notes = mind.audit(engine.observation(w, "R001"))["journal"]
+        self.assertIn(revised["id"], notes)
+        self.assertNotIn(old, notes)
+        w["long_memory"] = False
+        self.assertTrue({"trials", "practice", "journal"}.isdisjoint(engine.observation(w, "R001")))
+
+    def test_private_attempts_distinguish_operations_and_exclude_other_people(self):
+        w = new_world(2)
+        aim = {"day": 1, "hour": 6, "review_day": 5}
+        make = {"type": "make", "name": "Shelf", "materials": {"wood": 1}}
+        step(w, R001={"pursuit": aim, "site": "factory1", "action": make}, R002={"pursuit": aim})
+        pack = {"type": "handle", "operation": "pack", "item": "O1", "qty": 1}
+        packed = step(w, R001={"action": pack, "expect": "private guess"})
+        record = next(e for e in packed["events"] if e["actor"] == "R001")
+        self.assertNotIn("expect", mind.receipt(w, "R001", record["id"]))
+        self.assertNotIn("private guess", json.dumps(engine.observation(w, "R002")))
+        trial = {"action": {"type": "handle", "operation": "dismantle", "item": "O1"},
+                 "expect": "private guess", "message": say("Trying it", channel="local")}
+        for _ in range(2):
+            frame = step(w, R001=trial)
+            self.assertNotIn("private guess", json.dumps(frame))
+        owner = engine.observation(w, "R001")
+        self.assertEqual(owner["results"][-1]["attempt"], {"operation": "dismantle", "item": "O1"})
+        self.assertEqual(owner["results"][-1]["reason"], "empty_item_first")
+        self.assertEqual((owner["practice"]["successes"], owner["practice"]["failures"]), (0, 2))
+        self.assertNotIn("trials", owner)
+        witness = engine.observation(w, "R002")
+        self.assertNotIn("practice", witness)
+        for private in ("dismantle", "empty_item_first", "private guess"):
+            self.assertNotIn(private, json.dumps(witness))
+        for _ in range(13):
+            step(w)
+        step(w, R001={"recall": "dismantle"}, R002={"recall": "dismantle"})
+        recalled = engine.observation(w, "R001")["experiences"][0]
+        self.assertEqual(recalled["attempt"]["operation"], "dismantle")
+        self.assertNotIn("dismantle", json.dumps(engine.observation(w, "R002")["experiences"]))
+
     def test_pack_explains_which_way_food_moved_only_to_people_with_evidence(self):
         w = new_world(3)
         step(w, R001={"site": "factory1", "action": {"type": "make", "name": "Shelf", "materials": {"wood": 1}}})
