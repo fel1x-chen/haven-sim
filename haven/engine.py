@@ -8,6 +8,10 @@ from .population import active_ids, end_day
 from .settlement import farms, settle, sites
 
 
+RESIDENT_FIELDS = ("name", "age", "site", "food", "energy", "days_hungry", "goal", "outlook", "alive",
+                   "temperament", "parents", "carers", "co_parent")
+
+
 def stock(world: dict) -> int:
     return (sum(world["stores"].values()) + sum(p["food"] for p in world["residents"].values())
             + sum(o["food"] for o in world.get("objects", {}).values())
@@ -44,6 +48,11 @@ def observation(world: dict, actor: str) -> dict:
     if actor in world.get("alarms", {}):
         view["wake"] = world["alarms"][actor].copy()
     view["self"]["outlook"] = person.get("outlook", person["goal"])
+    if "temperament" in person:
+        view["self"]["temperament"] = person["temperament"].copy()
+    if "pursuit" in person:
+        view["pursuit"] = person["pursuit"].copy()
+        view["results"] = deepcopy(person["results"])
     view.update(mind.recall(world, actor, view["nearby"]))
     if not person["food"]:
         actions = [e for e in view["memory"] if e["kind"] == "action" and e["actor"] == actor]
@@ -179,6 +188,10 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         actor = event["actor"]
         present.setdefault(event["site"], []).append(actor)
         intent = intents[actor]
+        if "pursuit" in intent:
+            people[actor]["goal"], people[actor]["pursuit"] = mind.split_review(intent["pursuit"])
+        if intent.get("rethink"):
+            people[actor]["pursuit"]["rethink"] = True
         if actor in decisions and actor not in world.get("plans", {}):
             people[actor].pop("lookup", None)
             if "lookup" in intent:
@@ -250,7 +263,6 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         "population": sum(r["alive"] for r in people.values()),
         "commitments": outcomes,
         "events": updates + deepcopy(events), "lines": world["lines"].copy(),
-        "residents": {rid: {k: p[k] for k in ("name", "age", "site", "food", "energy", "goal", "outlook", "alive")
-                            if k in p}
+        "residents": {rid: {k: deepcopy(p[k]) for k in RESIDENT_FIELDS if k in p}
                       for rid, p in people.items()},
     }

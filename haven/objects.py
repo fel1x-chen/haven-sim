@@ -27,6 +27,7 @@ def visible(world, actor):
     return {
         "workshops": list(world["materials"]),
         "materials_here": world["materials"].get(site, {}),
+        "carried_weight": _load(world, actor),
         "objects": {key: item for key, item in world["objects"].items()
                     if item["holder"] == actor or item["site"] == site},
     }

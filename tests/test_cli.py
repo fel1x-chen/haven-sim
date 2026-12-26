@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from haven.__main__ import main
 from haven.archive import Archive
+from haven.population import new_world
 
 
 class CLITests(unittest.TestCase):
@@ -50,7 +51,9 @@ class CLITests(unittest.TestCase):
     def test_default_mode_records_usage_and_exports_without_a_key(self):
         action = {"intent": "观察", "site": "square", "action": {"type": "wait"}}
         usage = {"prompt_tokens": 80, "completion_tokens": 20}
-        with patch("haven.__main__.os") as system, patch("haven.brains.decide", return_value=(action, usage)) as decide:
+        review = {"interest": "test", "tradeoff": "test", "day": 1, "hour": 6, "review_day": 3}
+        with patch("haven.__main__.os") as system, patch("haven.brains.review", return_value=(review, usage)), \
+                patch("haven.brains.decide", return_value=(action, usage)) as decide:
             system.environ = {"DEEPSEEK_API_KEY": "fixture"}
             self.command("run", "--population", "2", "--thinking", "--rounds", "1")
             self.assertEqual(decide.call_count, 2)
@@ -58,8 +61,8 @@ class CLITests(unittest.TestCase):
             system.environ = {}
             self.command("report")
             self.assertEqual(decide.call_count, 2)
-        self.assertIn("输入 160 tokens", self.log.getvalue())
-        self.assertIn("输出 40 tokens", self.log.getvalue())
+        self.assertIn("输入 320 tokens", self.log.getvalue())
+        self.assertIn("输出 80 tokens", self.log.getvalue())
 
     def test_existing_archive_is_not_overwritten(self):
         self.command("run", "--population", "1", "--baseline")
@@ -69,3 +72,23 @@ class CLITests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.command("report", "--output", str(self.db))
         self.assertEqual(self.db.read_bytes(), saved)
+
+    def test_live_residents_read_only_the_last_committed_state_without_an_api_key(self):
+        world = new_world(2)
+        world["residents"]["R001"].update(goal="read in peace",
+                                          pursuit={"interest": "quiet", "tradeoff": "no company"})
+        with closing(Archive(self.db, create=True)) as a:
+            a.initialize(world, {"model": "deepseek-flash", "thinking": True})
+            a.record("R001", {"_review": {"goal": "unfinished review"}}, {})
+            with patch("haven.brains.request_json") as ask, patch("haven.__main__.os") as env:
+                self.command("residents")
+                ask.assert_not_called()
+                env.environ.get.assert_not_called()
+            self.assertEqual(a.load()[0], world)
+            self.assertEqual(a.pending()["R001"]["_review"]["goal"], "unfinished review")
+        output = self.log.getvalue()
+        for text in ("Grace Miller", "Ethan Brooks", "deepseek-flash", "思考模式", "冒险意愿",
+                     "quiet", "no company", "read in peace"):
+            self.assertIn(text, output)
+        self.assertNotIn("unfinished review", output)
+        self.assertFalse(self.db.with_suffix(".html").exists())

@@ -116,6 +116,8 @@ class LifecycleTests(unittest.TestCase):
         self.enterContext(redirect_stdout(io.StringIO()))
         self.enterContext(patch.dict("os.environ", {"DEEPSEEK_API_KEY": "fixture"}))
         self.choose = self.enterContext(patch("haven.brains.decide"))
+        self.enterContext(patch("haven.brains.review", return_value=(
+            {"interest": "test", "tradeoff": "test", "day": 1, "hour": 6, "review_day": 3}, USAGE)))
         self.generate = self.enterContext(patch("haven.brains.request_json", side_effect=RESPONSES))
 
     def command(self, name, *args):

@@ -2,6 +2,29 @@
 
 from copy import deepcopy
 
+from . import timing
+
+
+def review_reason(view):
+    """Revisit an aim at a decision, never advance the clock or pick an action."""
+    if "pursuit" not in view:
+        return "start"
+    current = view["pursuit"]
+    if current.get("rethink"):
+        return "requested"
+    if view["day"] >= current["review_day"]:
+        return "scheduled"
+    results = [r for r in view["results"] if (r["day"], r["hour"]) >= (current["day"], current["hour"])]
+    if len(results) >= 2 and all("reason" in r for r in results[-2:]):
+        return "failed"
+    if len(results) >= 3 and len({(r["site"], r["action"]) for r in results[-3:]}) == 1:
+        return "repeated"
+
+
+def split_review(review):
+    pursuit = review.copy()
+    return pursuit.pop("goal", ""), pursuit
+
 
 def _bond(world, actor, other):
     person = world["residents"][actor]
@@ -25,6 +48,10 @@ def reflect(world, actor, idea, view):
         return event | {"reason": "missing_evidence"}
     source = next((e for key in ("memory", "experiences", "reminders", "bulletin")
                    for e in view.get(key, []) if e["id"] == ref), None)
+    if ref and not source:
+        result = next((r for r in view.get("results", []) if r["id"] == ref), None)
+        if result:
+            source = result | {"actor": actor, "origin": "personal", "ok": "reason" not in result}
     if ref and not source:
         return event | {"reason": "unknown_memory"}
     other = idea.get("about")
@@ -56,6 +83,21 @@ def reflect(world, actor, idea, view):
 def remember(world, events):
     for e in events:
         kind, actor = e["kind"], e["actor"]
+        if kind == "action":
+            person = world["residents"][actor]
+            if "pursuit" in person:
+                result = {k: e[k] for k in ("id", "action", "site")}
+                result.update(day=world["day"], hour=timing.hour(world),
+                              food=person["food"], energy=person["energy"])
+                if not e["ok"]:
+                    result["reason"] = e["reason"]
+                    if e["reason"] == "unknown_operation":
+                        result["details"] = e["details"]
+                elif e["details"]:
+                    result["details"] = {k: e["details"][k] for k in
+                                         ("qty", "overflow", "to", "operation", "item", "name", "lines")
+                                         if k in e["details"]}
+                person["results"] = (person.get("results", []) + [result])[-6:]
         if kind == "reflection" and e["ok"]:
             journal = world["residents"][actor].setdefault("journal", [])
             if "revises" in e:
@@ -75,6 +117,14 @@ def remember(world, events):
             ref = e.get("ref") or e.get("reply_to")
             other = e.get("to") or (world["messages"][ref]["actor"] if ref else None)
             audience = world["messages"][e["id"]]["audience"]
+            speaker = world["residents"][actor]
+            if "pursuit" in speaker:
+                result = speaker["results"][-1]
+                result["sent"] = e.get("channel", "respond")
+                if other:
+                    result["addressed"] = other
+                if e.get("channel") == "local":
+                    result["local_others"] = len(audience) - 1
             if e.get("channel") == "local":
                 for listener in audience:
                     if actor != listener:
@@ -141,7 +191,12 @@ def recall(world, actor, nearby):
     contacts = person.get("contacts", {})
     memory = person.get("memory", [])
     here = set(nearby)
-    relevant = here | {e["actor"] for e in memory}
+    pursuit = person.get("pursuit", {})
+    focus = set()
+    if pursuit and world.get("relationships", True):
+        text = (person["goal"] + " " + pursuit.get("assessment", "")).casefold()
+        focus = {rid for rid, bond in contacts.items() if rid.casefold() in text or bond["name"].casefold() in text}
+    relevant = here | focus | {e["actor"] for e in memory}
     result = {}
     if "lookup" in person:
         result["lookup"] = person["lookup"]
@@ -158,21 +213,30 @@ def recall(world, actor, nearby):
         notes = earlier[-2:] + journal[-4:]
         result["journal"] = notes
         linked = {n.get("ref") for n in notes}
+        if pursuit:
+            linked.add(pursuit.get("ref"))
         seen = {e["id"] for e in memory + due}
         topics = {e["action"] for e in memory if e.get("action") not in (None, "wait")}
 
         def rank(e):
             people = _people(e) - {actor}
             exchange = e.get("action") in ("give", "handle") and actor in _people(e)
-            return (e["id"] in linked, bool(people & here), bool(people & relevant),
+            return (e["id"] in linked, bool(people & focus), bool(people & here), bool(people & relevant),
                     exchange, e.get("site") == person["site"],
                     e.get("action") in topics, e["day"], int(e["id"][1:]))
 
         past = (e for e in person.get("episodes", []) if e["id"] not in seen)
-        result["experiences"] = sorted(past, key=rank, reverse=True)[:3]
+        ranked = sorted(past, key=rank, reverse=True)
+        recalled = ranked[:3]
+        if pursuit and len(recalled) == 3 and all(e["origin"] == "speech" for e in recalled):
+            # Keep one firsthand result alongside a stream of claims.
+            fact = next((e for e in ranked if e["origin"] in ("personal", "witness")), None)
+            if fact:
+                recalled[-1] = fact
+        result["experiences"] = recalled
     if world.get("relationships", True):
-        ranked = sorted(contacts, key=lambda rid: (rid in relevant, contacts[rid]["last_day"],
-                                                    abs(contacts[rid]["trust"])), reverse=True)
+        ranked = sorted(contacts, key=lambda rid: (rid in focus, rid in relevant, contacts[rid]["last_day"],
+                                                  abs(contacts[rid]["trust"])), reverse=True)
         result["contacts"] = {rid: contacts[rid] for rid in ranked[:6]}
     return deepcopy(result)
 
@@ -180,7 +244,7 @@ def recall(world, actor, nearby):
 def audit(view):
     """Exact identifiers supplied to the model. Never regenerate these from a later snapshot."""
     result = {"nearby": list(view["nearby"])}
-    for field in ("memory", "experiences", "reminders", "journal", "bulletin"):
+    for field in ("memory", "experiences", "reminders", "journal", "bulletin", "results"):
         if view.get(field):
             result[field] = [e["id"] for e in view[field]]
     if view.get("contacts"):

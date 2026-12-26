@@ -131,6 +131,7 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
             device, operation = action.get("device"), action.get("operation")
             if operation not in ("route", "harvest"):
                 event["reason"] = "unknown_operation"
+                event["details"] = {"device": device, "operation": operation}
                 continue
             event["action"] = operation
             if slot != "am":
@@ -194,6 +195,8 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
                                                     world=world, available=available, locked=locked)
         except RuleError as exc:
             event["reason"] = str(exc)
+            if event["action"] == "handle" and event["reason"] == "unknown_operation":
+                event["details"] = {"item": action["item"], "operation": action["operation"]}
 
     for event in transfers:
         actor = event["actor"]

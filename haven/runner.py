@@ -29,10 +29,34 @@ def _baseline(view, seed):
     return {"site": person["site"], "action": {"type": "wait"}}
 
 
+def _answers(call, requests, workers, thinking):
+    if not requests:
+        return
+    error = None
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(call, view, thinking=thinking): actor for actor, view in requests.items()}
+        for future in as_completed(futures):
+            if future.cancelled():
+                continue
+            if future.exception() is not None:
+                # Stop queued calls, but retain successful responses already in flight.
+                if error is None:
+                    error = future.exception()
+                    for other in futures:
+                        other.cancel()
+                continue
+            yield futures[future], *future.result()
+    if error is not None:
+        raise error
+
+
 def _decisions(archive, world, metadata, workers, policy):
-    intents = archive.pending(with_inputs=True)
+    pending = archive.pending(with_inputs=True)
+    reviews = {actor: entry for actor, entry in pending.items() if "_review" in entry}
+    intents = {actor: entry for actor, entry in pending.items() if actor not in reviews}
     plans = world.get("plans", {})
     requests = {}
+    thinking = metadata["thinking"]
     for actor in timing.due(world):
         if actor in intents:
             continue
@@ -44,36 +68,36 @@ def _decisions(archive, world, metadata, workers, policy):
         else:
             requests[actor] = engine.observation(world, actor)
             requests[actor]["development"] = policy
+            if metadata.get("autonomy"):
+                # Keep every option, without putting the same bed or farm first for everyone.
+                rng = Random("sites:" + actor)
+                rng.shuffle(requests[actor]["sites"])
+                rng.shuffle(requests[actor]["farms"])
             continue
         archive.record(actor, intent, {})
         intents[actor] = intent
 
-    if not requests:
-        return intents
+    if metadata.get("autonomy"):
+        reasons = {actor: mind.review_reason(view) for actor, view in requests.items() if actor not in reviews}
+        due = {actor: requests[actor] for actor, reason in reasons.items() if reason}
+        for actor, review, usage in _answers(brains.review, due, workers, thinking):
+            reviews[actor] = {"_review": review | {"trigger": reasons[actor]}, "usage": usage}
+            archive.record(actor, reviews[actor], usage)
+        for actor, entry in reviews.items():
+            view = requests[actor]
+            view["self"]["goal"], view["pursuit"] = mind.split_review(entry["_review"])
 
-    error = None
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(brains.decide, view, thinking=metadata["thinking"]): actor
-                   for actor, view in requests.items()}
-        for future in as_completed(futures):
-            if future.cancelled():
-                continue
-            if future.exception() is not None:
-                # Stop queued calls, but retain successful responses already in flight.
-                if error is None:
-                    error = future.exception()
-                    for other in futures:
-                        other.cancel()
-                continue
-            actor = futures[future]
-            intent, usage = future.result()
-            audit = mind.audit(requests[actor])
-            audit.update(source="model", calls=usage.get("calls", 1), usage=usage)
-            intent = intent | {"_input": audit}
-            archive.record(actor, intent, usage)
-            intents[actor] = intent
-    if error is not None:
-        raise error
+    for actor, intent, usage in _answers(brains.decide, requests, workers, thinking):
+        audit = mind.audit(requests[actor])
+        prior = reviews.get(actor)
+        if prior:
+            intent = intent | {"pursuit": prior["_review"]}
+            audit["review_calls"] = prior["usage"].get("calls", 1)
+            usage = brains.combine_usage(prior["usage"], usage)
+        audit.update(source="model", calls=usage.get("calls", 1), usage=usage)
+        intent = intent | {"_input": audit}
+        archive.record(actor, intent, usage, prior=prior)
+        intents[actor] = intent
     return intents
 
 
@@ -112,7 +136,7 @@ def execute(archive: Archive, rounds: int | None, workers: int = 4, progress=Non
         for actor in sorted(intents):
             intent = intents[actor]
             choice = intent.pop("_input", {})
-            for key in ("receive_from", "after", "watch"):
+            for key in ("receive_from", "after", "watch", "pursuit", "rethink"):
                 if key in intent:
                     choice[key] = intent[key]
             choices[actor] = choice

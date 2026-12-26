@@ -67,13 +67,20 @@ class Archive:
             result.append(row)
         return result[::-1]
 
-    def record(self, actor: str, intent: dict, usage: dict):
+    def record(self, actor: str, intent: dict, usage: dict, *, prior=None):
+        values = (_encode(intent), usage.get("calls", 1) if usage else 0,
+                  usage["prompt_tokens"] if usage else 0, usage["completion_tokens"] if usage else 0)
         with self.db:
-            result = self.db.execute("""
-                INSERT INTO decisions SELECT turn, ?, ?, ?, ?, ? FROM state WHERE world = ?
-            """, (actor, _encode(intent), usage.get("calls", 1) if usage else 0,
-                  usage["prompt_tokens"] if usage else 0, usage["completion_tokens"] if usage else 0,
-                  self.snapshot))
+            if prior is None:
+                result = self.db.execute("""
+                    INSERT INTO decisions SELECT turn, ?, ?, ?, ?, ? FROM state WHERE world = ?
+                """, (actor, *values, self.snapshot))
+            else:
+                # Complete this resident's saved review exactly once, even across a restart.
+                result = self.db.execute("""
+                    UPDATE decisions SET intent = ?, called = ?, prompt_tokens = ?, completion_tokens = ?
+                    WHERE actor = ? AND intent = ? AND turn = (SELECT turn FROM state WHERE world = ?)
+                """, (*values, actor, _encode(prior), self.snapshot))
             if result.rowcount != 1:
                 raise ValueError("决策期间存档已更新，请用 resume 重新读取。")
 

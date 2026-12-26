@@ -9,7 +9,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import brains, daily, developer, extensions, report, runner
+from . import brains, daily, developer, extensions, report, runner, timing
 from .archive import Archive
 from .population import new_world
 
@@ -27,6 +27,7 @@ def _parser():
     run = commands.add_parser("run", help="新建模拟，默认通过 DeepSeek 决策")
     resume = commands.add_parser("resume", help="接着上次存档继续，保留原决策模式")
     export = commands.add_parser("report", help="离线导出既有回放")
+    residents = commands.add_parser("residents", help="只读查看最近结算后的居民、模型和个人属性")
     manage = commands.add_parser("extensions", help="查看居民需求、验证结果和审核状态")
     manage.add_argument("--ref", help="需求事件编号，如 E8")
     action = manage.add_mutually_exclusive_group()
@@ -35,7 +36,7 @@ def _parser():
     action.add_argument("--reject", metavar="理由", help="驳回候选工具")
     action.add_argument("--disable", metavar="理由", help="下一日停用，保留历史")
     action.add_argument("--enable", action="store_true", help="次日恢复已停用的同一版本，沿用记录和余额")
-    for command in (run, resume, export, manage):
+    for command in (run, resume, export, manage, residents):
         command.add_argument("--db", type=Path, default=Path("runs/haven.db"),
                              help="SQLite 存档，默认 runs/haven.db")
     for command in (run, resume):
@@ -56,6 +57,27 @@ def _parser():
     export.add_argument("--output", type=Path, help="回放文件，默认与存档同名，扩展名为 .html")
     export.add_argument("--compare", type=Path, nargs="+", default=[], help="在同一份回放中对照其他存档")
     return parser
+
+
+def _residents(world, metadata):
+    print(f"居民总览 · 第 {world['day']} 天 {timing.hour(world):02d}:00 结算前 · "
+          f"在世 {sum(p['alive'] for p in world['residents'].values())} 人")
+    for rid, p in world["residents"].items():
+        model = metadata["model"]
+        if not p["alive"]:
+            model = "已故"
+        elif p["age"] < world["population_rules"]["adult_age"]:
+            model = "尚未独立决策"
+        elif metadata.get("thinking"):
+            model += "（思考模式）"
+        print(f"{rid} {p['name']} · {model} · {p['age']} 岁 · {p['site']} · "
+              f"粮食 {p['food']} · 体力 {p['energy']} · 连续缺餐 {p['days_hungry']} 晚")
+        if p.get("temperament"):
+            print("  " + "　".join(f"{k} {v}" for k, v in p["temperament"].items()))
+        if "pursuit" in p:
+            print(f"  利益　{p['pursuit']['interest']}\n  取舍　{p['pursuit']['tradeoff']}")
+        if p["goal"]:
+            print(f"  目标　{p['goal']}")
 
 
 def _write_daily(folder, frame):
@@ -147,6 +169,7 @@ def main(argv=None):
             if not args.baseline:
                 metadata["extensions"] = args.extensions or "review"
                 metadata["hunger_feedback"] = True
+                metadata["autonomy"] = True
             elif args.extensions not in (None, "off"):
                 parser.error("离线基准不能启用模型开发。")
             _require_key(metadata["mode"])
@@ -164,6 +187,8 @@ def main(argv=None):
                 archive.initialize(world, metadata)
             else:
                 world, metadata = archive.load()
+                if args.command == "residents":
+                    return _residents(world, metadata)
                 if args.command == "extensions":
                     if args.develop:
                         _require_sandbox()

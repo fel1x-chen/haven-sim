@@ -10,20 +10,18 @@ _FOUNDERS = (
 )
 _FIRST = "Oliver Emily Hazel Leo Ian Joel Mia Sam James Lily Theo Cara Anna Finn Isla Ruby".split()
 _LAST = "Hayes Mason Price Bell Shaw West Woods Green Lane Moore Carter Stone Ford".split()
-_PREFERENCES = (
-    "重视安全感与稳定。", "看重亲密关系与归属感。",
-    "重视独立与自由。", "同理心强，珍惜个人空间。",
-    "重视声望和他人的认可。", "好奇心强，对公平敏感。",
-    "重视舒适和闲暇。", "珍视友谊，性格谨慎。",
-)
+_TRAITS = ("冒险意愿", "耐心", "新鲜感需求", "社交需求", "自主需求",
+           "竞争心", "同理心", "求知欲", "得失敏感度", "信任倾向")
 
 
 def _resident(name, born_day, day, rng):
-    outlook = rng.choice(_PREFERENCES)
+    # Preserve the former eight-way draw in the demographic stream, then sample traits independently.
+    traits = Random(f"{name}:{born_day}:{rng.randrange(8)}")
     return {
         "name": name, "born_day": born_day, "age": (day - born_day) // 365,
         "alive": True, "site": "square", "food": 0, "energy": 70, "days_hungry": 0,
-        "goal": outlook, "outlook": outlook, "parents": [], "carers": [], "co_parent": None,
+        "goal": "", "outlook": "", "parents": [], "carers": [], "co_parent": None,
+        "temperament": {k: traits.randint(1, 10) for k in _TRAITS},
     }
 
 

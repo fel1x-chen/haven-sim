@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from .engine import RESIDENT_FIELDS
+
 
 def _dataset(history, metadata):
     if not history:
@@ -16,13 +18,12 @@ def _dataset(history, metadata):
             if key in frame:
                 record[key] = frame[key]
         record["residents"] = {
-            key: {k: person[k] for k in ("name", "age", "site", "alive", "food", "energy", "goal", "outlook")
-                  if k in person}
+            key: {k: person[k] for k in RESIDENT_FIELDS if k in person}
             for key, person in frame["residents"].items()
         }
         rounds.append(record)
     meta = {k: metadata[k] for k in ("mode", "seed", "model", "population")}
-    for key in ("long_memory", "relationships", "extensions", "hunger_feedback"):
+    for key in ("long_memory", "relationships", "extensions", "hunger_feedback", "autonomy", "thinking"):
         if key in metadata:
             meta[key] = metadata[key]
     return [meta, rounds]

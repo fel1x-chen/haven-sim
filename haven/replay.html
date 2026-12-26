@@ -169,6 +169,73 @@ pre{max-height:440px;overflow:auto;background:#edf1ec;border-radius:4px;padding:
 }
 #conditions{margin-top:8px}
 .sample b{white-space:nowrap}
+.people-tools{display:flex;gap:10px;align-items:center}
+#toggleRoster{color:var(--teal);font-weight:600;white-space:nowrap}
+#toggleRoster[aria-expanded="true"]{background:var(--teal);border-color:var(--teal);color:white}
+#roster{border-block:1px solid var(--ink);padding:15px 0 20px;margin-bottom:22px}
+#roster .row{flex-wrap:wrap}
+#rosterTools{display:flex;gap:8px}
+#rosterQuery{min-width:0;width:210px}
+#rosterGrid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(305px,1fr);gap:22px;margin-top:14px}
+#rosterList{max-height:560px;overflow:auto;border-block:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#96b5a7 #e5e9e2}
+#rosterList.expanded{max-height:none}
+#allResidents{padding:9px 0;width:100%}
+#emptyRoster{padding:20px 0;color:var(--muted)}
+#rosterList th{position:sticky;top:0;background:var(--paper);z-index:1}
+#rosterList th,#rosterList td{padding:8px;font-size:13px}
+#rosterList td:first-child{min-width:114px}
+#rosterList td:nth-child(2),#rosterList th:nth-child(2){text-align:left}
+#rosterList tbody tr{cursor:pointer}
+#rosterList tbody tr:hover{background:#edf2ec}
+#rosterList tbody tr.selected{background:#e0eee5;box-shadow:inset 3px 0 var(--teal)}
+#rosterList button{border:none;padding:0;min-height:22px;line-height:1.3;display:block;text-align:left}
+#rosterList small{display:block;font-size:12px}
+#rosterList .model{font:13px/1.5 Consolas,monospace}
+#rosterList .low{color:var(--rust);font-weight:600}
+#residentCard{position:sticky;top:10px;align-self:start;background:#eef1e9;border-top:3px solid var(--teal);padding:13px 17px;line-height:1.55;font-size:14px}
+#residentCard h3{font:bold 23px/1.2 var(--serif);margin:0}
+#residentCard p{margin:7px 0}
+#residentCard strong{color:var(--teal);font-weight:600;margin-right:8px}
+#residentCard .purpose{border-block:1px solid #cddbd2;padding:3px 0;margin:11px 0}
+#residentCard .traits{display:grid;grid-template-columns:1fr 1fr;gap:7px 17px;margin:8px 0 12px}
+.traits div{font-size:12px}
+.traits b{float:right;color:var(--teal)}
+.traits i{display:block;background:#d5dfd6;margin-top:3px}
+.traits span{display:block;height:4px;background:#458171}
+#residentCard .trace{border:1px solid #a8c1b2;padding:3px 9px}
+@media(max-width:1000px){
+  #rosterGrid{grid-template-columns:minmax(0,1fr)}
+  #residentCard{position:static}
+  #rosterList{max-height:328px}
+  #residentCard .traits{grid-template-columns:repeat(5,1fr)}
+}
+@media(max-width:700px){
+  .people-tools{width:100%;justify-content:space-between}
+  #resident{min-width:0;flex:1}
+  #rosterGrid{gap:12px}
+  #rosterTools{width:100%}
+  #rosterTools input{flex:1}
+  #rosterList{max-height:275px}
+  #rosterList table,#rosterList tbody{display:block;white-space:normal}
+  #rosterList thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  #rosterList tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:3px 9px;border-bottom:1px solid var(--line);padding:9px}
+  #rosterList td,#rosterList td:first-child{padding:0;min-width:0;border:none;font-size:12px}
+  #rosterList td:nth-child(2){grid-column:2/4}
+  #rosterList td:nth-child(3)::after{content:' 岁'}
+  #rosterList td:nth-child(4){text-align:left}
+  #rosterList td:nth-child(5)::before{content:'粮食 '}
+  #rosterList td:nth-child(6)::before{content:'体力 '}
+  #rosterList td:nth-child(7)::before{content:'缺餐 '}
+  #residentCard .traits{grid-template-columns:1fr 1fr}
+}
+@media(max-width:390px){
+  .time{gap:3px}
+  .time button{min-width:30px;padding:3px}
+  .time select{min-width:0;padding:5px;font-size:12px}
+  #day{font-size:16px}
+  #rosterSort{font-size:12px;padding-inline:6px}
+  #rosterQuery{font-size:12px;padding-inline:6px}
+}
 </style>
 <header>
   <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -185,12 +252,37 @@ pre{max-height:440px;overflow:auto;background:#edf1ec;border-radius:4px;padding:
     <select id="slot" aria-label="查看截至哪一轮"></select>
     <button id="next" aria-label="下一轮">›</button>
   </div>
-  <select id="resident" aria-label="按当事人查看"></select>
+  <div class="people-tools">
+    <button id="toggleRoster" aria-expanded="false" aria-controls="roster">居民总览</button>
+    <select id="resident" aria-label="按当事人查看"></select>
+  </div>
 </nav>
+<section id="roster" aria-labelledby="rosterTitle" hidden>
+  <div class="row">
+    <div><h2 id="rosterTitle">居民总览</h2><small id="rosterTime"></small></div>
+    <div id="rosterTools">
+      <input type="search" id="rosterQuery" placeholder="姓名、编号、地点或目标" aria-label="查找居民">
+      <select id="rosterSort" aria-label="居民排序">
+        <option value="id">按编号</option><option value="age">年龄从大到小</option>
+        <option value="food">粮食从少到多</option><option value="energy">体力从低到高</option>
+      </select>
+    </div>
+  </div>
+  <div id="rosterGrid">
+    <div><div id="rosterList">
+      <table aria-label="居民、决策模型与个人状态">
+        <thead><tr><th>居民</th><th>模型与本轮状态</th><th>年龄</th><th>地点</th><th>粮食</th><th>体力</th><th>连续缺餐</th></tr></thead>
+        <tbody id="residentRows"></tbody>
+      </table>
+      <p id="emptyRoster" hidden>没有符合条件的居民。</p>
+    </div><button id="allResidents" class="trace" aria-controls="rosterList" aria-expanded="false"></button></div>
+    <section id="residentCard" aria-live="polite"></section>
+  </div>
+</section>
 <section id="comparison" hidden>
   <div class="row"><h2>实验对照</h2><small id="period"></small></div>
   <div class="scroll"><table>
-    <thead><tr><th>选择存档</th><th>在世人口</th><th>缺餐人次</th><th>交粮</th><th>全岛存粮</th><th>重现旧事的决策</th><th>实际接线者</th><th>私信</th></tr></thead>
+    <thead><tr><th>选择存档</th><th>人均操作种类</th><th>制作 / 操作物品</th><th>在世人口</th><th>缺餐人次</th><th>交粮</th><th>全岛存粮</th><th>重现旧事的决策</th><th>实际接线者</th><th>私信</th></tr></thead>
     <tbody id="cohorts"></tbody>
   </table></div>
   <p id="conditions" class="sub"></p>
@@ -272,7 +364,7 @@ const sites={A:'East Farm',B:'South Farm',C:'West Farm',D:'North Farm',E:'Centra
   square:'Union Square',camp:'Ridge Camp',north:'North Market',south:'South Market',hospital:'Haven Clinic',
   factory1:'Harbor Works',factory2:'Pine Mill',factory3:'West Foundry'};
 const locationName=key=>/^H\d+$/.test(key)?'House '+key.slice(1):sites[key]||key;
-const types={harvest:'采收',give:'交付',put:'存入',take:'领取',route:'接线',wait:'等候',rest:'就寝',make:'制作',handle:'操作物品',invoke:'使用工具'};
+const types={harvest:'采收',give:'交付',put:'存入',take:'领取',route:'接线',wait:'等候',rest:'就寝',make:'制作',handle:'操作物品',use:'操作设备',invoke:'使用工具'};
 const reasons={
   missing_evidence:'评价缺少依据',unknown_memory:'依据不在本人此次见闻中',not_involved:'依据没有涉及该对象',
   already_reflected:'同一依据已评价过该对象',invalid_revision:'原判断或新证据无法核对',invalid_promise:'承诺的地点或日期无效',
@@ -296,6 +388,10 @@ const channels={board:'公告',direct:'私信',local:'现场'};
 const stances={support:'支持',oppose:'反对',withdraw:'撤回'};
 const stages={proposed:'待审核',approved:'已批准',released:'已发布',rejected:'已驳回',skipped:'已跳过',invalid:'验证失败',disabled:'已停用'};
 let run=0, meta, rounds, cursor, tab='全部', limit=40, events=[], changes=[], prefix=[], theme='记忆与判断', page=0;
+let rosterId;
+const aimTopic='目标与行动';
+const hasAims=datasets.some(([settings])=>settings.autonomy);
+if(hasAims)theme=aimTopic;
 const references=new Map(), replies=new Map(), days=new Map(), sources=new Map();
 const seen=new Map(), outcomes=new Map(), decisions=new Map();
 const issues=[], evolution=[], trail=[];
@@ -327,7 +423,7 @@ function selectRun(id,until){
       if(ev.kind==='action'){
         decisions.set(index+'/'+ev.actor,ev);
         const input=frame.choices?.[ev.actor];
-        for(const field of ['memory','experiences','reminders','journal','bulletin']){
+        for(const field of ['memory','experiences','reminders','journal','bulletin','results']){
           for(const ref of input?.[field]||[])group(seen,ref,{index,actor:ev.actor,id:ev.id,field});
         }
       }
@@ -338,6 +434,9 @@ function selectRun(id,until){
   $('day').replaceChildren();
   for(const d of days.keys())$('day').add(new Option('第 '+d+' 天',d));
   $('resident').replaceChildren();
+  rosterId=undefined;
+  $('rosterQuery').value='';
+  $('rosterList').scrollTop=0;
   $('request').replaceChildren();
   $('filter').value='';
   $('across').checked=false;tab='全部';
@@ -422,6 +521,7 @@ function describe(e){
   if(e.kind==='rejected') return reasons[e.reason]||e.reason;
   if(e.kind==='respond') return (stances[e.stance]||e.stance)+' '+e.ref+'　'+(e.text||'');
   if(e.kind!=='action') return (e.to?'致 '+nameOf(e.to)+'　':'')+e.text;
+  if(e.reason==='unknown_operation'&&d.operation)return '尝试 '+(d.item||d.device)+' · '+d.operation+' · 当前无此操作';
   if(!e.ok) return (types[e.action]||e.action)+'未完成 · '+(reasons[e.reason]||e.reason);
   switch(e.action){
     case 'make': return '制成 '+d.name+' · '+d.item+' · 消耗 '+d.energy+' 体力';
@@ -496,11 +596,18 @@ function drawDaily(){
 const topics=['记忆与判断','人际往来','约定与分歧','资源控制','生存与交接'];
 const statusLabel={fulfilled:'按约完成',failed:'尝试未成',different:'执行了其他安排',absent:'无对应行动',expired:'因死亡失效',withdrawn:'本人撤回'};
 const statusOf=id=>outcomes.get(id)?.index<=cursor?statusLabel[outcomes.get(id).status]:'尚未到期';
-const fieldName={memory:'近期见闻',experiences:'旧事',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告'};
+const fieldName={memory:'近期见闻',experiences:'旧事',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',results:'近期操作'};
+const verdicts={start:'首次打算',keep:'保留',revise:'改定',done:'自认达成',drop:'放下'};
+const triggers={start:'首次自主决策',scheduled:'到了自己选的复盘日',requested:'主动提出复盘',failed:'连续两次操作失败',repeated:'同地连续三次相同操作'};
 const personal=e=>!$('resident').value||[e.actor,recipient(e),e.about,e.delegate,e.provider,...(e.parents||[])].includes($('resident').value);
 const isGift=e=>e.ok&&e.action==='give';
 function count(items,test){return items.filter(test).length}
 function distinct(items){return new Set(items).size}
+function variety(actions){
+  const people=distinct(actions.map(e=>e.actor));
+  const kinds=distinct(actions.filter(e=>e.ok&&e.action!=='wait').map(e=>e.actor+'/'+e.action));
+  return people?(kinds/people).toFixed(2):'—';
+}
 function compare(){
   $('comparison').hidden=datasets.length<2;
   if(datasets.length<2)return;
@@ -511,22 +618,26 @@ function compare(){
     const frames=before(data,until);
     const es=frames.flatMap(f=>f.events),inputs=frames.flatMap(f=>Object.values(f.choices||{}));
     const row=add($('cohorts'),'tr','',i===run?'selected':'');
-    const conditions=[settings.hunger_feedback&&'缺餐反馈',settings.long_memory===false&&'仅近期',
+    const conditions=[settings.autonomy?'自主目标':settings.hunger_feedback&&'缺餐反馈',settings.long_memory===false&&'仅近期',
       settings.relationships===false&&'无关系摘要',settings.extensions==='auto'&&'自动开发',
       settings.mode==='baseline'&&'规则基准'].filter(Boolean);
     const label=['种子 '+settings.seed,...conditions].join(' · ')+(frames.length&&stamp(frames.at(-1))<stamp(until)?' · 至第 '+frames.at(-1).day+' 天':'');
     const button=add(add(row,'td',''),'button',label);
     button.setAttribute('aria-pressed',String(i===run));
     row.onclick=()=>{if(i!==run)selectRun(i,until)};
-    const values=[frames.at(-1)?.population,count(es,e=>(e.kind==='night'&&!e.ate)||(e.kind==='care'&&!e.qty)),
+    const values=[variety(es.filter(e=>e.kind==='action')),
+      count(es,e=>e.ok&&e.action==='make')+' / '+count(es,e=>e.ok&&e.action==='handle'),
+      frames.at(-1)?.population,count(es,e=>(e.kind==='night'&&!e.ate)||(e.kind==='care'&&!e.qty)),
       count(es,isGift),frames.at(-1)?.stock,inputs.some(v=>v.source==='model')?count(inputs,v=>v.experiences?.length):'—',
       distinct(es.filter(e=>e.action==='route'&&e.ok).map(e=>e.actor)),count(es,e=>e.channel==='direct')];
     for(const v of values)add(row,'td',v??'—');
   }
-  $('conditions').textContent=datasets.some(([m])=>m.hunger_feedback)&&datasets.some(([m])=>!m.hunger_feedback)
-    ?'缺餐反馈组在背包空时显示近期行动和连续缺餐后果。各组独立运行，同种子也会产生不同决策。':'各组独立运行，表中计数截至所选时点。';
+  const changed=hasAims&&datasets.some(([m])=>!m.autonomy&&m.mode==='deepseek');
+  $('conditions').textContent='按每位有行动记录的居民成功执行过的不同操作计算均值，等候除外。'+
+    (changed?'自主目标组保留缺餐反馈，同时调整了性格、提示和地点排列。':'')+
+    '各组独立运行，同种子也会产生不同决策。';
 }
-for(const label of topics){
+for(const label of hasAims?[aimTopic,...topics]:topics){
   add($('themes'),'button',label).onclick=()=>{theme=label;page=0;research()};
 }
 const inputOf=e=>rounds[references.get(e.id).index].choices?.[e.actor];
@@ -558,7 +669,24 @@ function research(){
     add(finding,'small','逐日'+unit+' · 第 1 至 '+rounds[cursor].day+' 天');
   }
   let heading;
-  if(theme===topics[0]){
+  if(theme===aimTopic){
+    const acts=es.filter(e=>e.kind==='action'&&(!who||e.actor===who));
+    const reviews=acts.filter(e=>inputOf(e)?.pursuit);
+    const later=reviews.filter(e=>inputOf(e).pursuit.verdict);
+    const n=verdict=>count(later,e=>inputOf(e).pursuit.verdict===verdict);
+    const actual=acts.filter(e=>e.ok&&e.action!=='wait');
+    const activity='成功执行 '+actual.length+' 次，等候 '+count(acts,e=>e.action==='wait')+' 次。等候时也能移动和交流。';
+    summary(who?'成功执行的操作种类':'人均成功操作种类',who?distinct(actual.map(e=>e.action)):variety(acts),
+      activity+(reviews.length?' 复盘 '+later.length+' 次，其中改定 '+n('revise')+' 次、放下 '+n('drop')+' 次、自认达成 '+n('done')+' 次。':
+      ' 本存档未记录独立的目标复盘。'),actual,'成功操作次数');
+    heading='个人目标与复盘 · 点开核对依据';
+    for(const e of reviews.toReversed()){
+      const r=inputOf(e).pursuit;
+      sample(e,nameOf(e.actor)+' · '+verdicts[r.verdict||'start']+'　'+(r.assessment||r.goal||r.interest));
+    }
+    if(!reviews.length)for(const e of es.toReversed())if(e.kind==='reflection'&&e.goal&&(!who||e.actor===who))
+      sample(e,nameOf(e.actor)+' · '+e.goal);
+  }else if(theme===topics[0]){
     const acts=es.filter(e=>e.kind==='action'&&(!who||e.actor===who)&&inputOf(e)?.source==='model');
     const recalled=acts.filter(e=>inputOf(e).experiences?.length);
     const explicit=recalled.filter(e=>e.ref&&inputOf(e).experiences.includes(e.ref));
@@ -765,14 +893,34 @@ function trace(id,back=false){
     links(body,'遗留物存取',next.map(x=>x.id));
   }
   if(data&&action){
-    add(body,'h3','这次选择之前');
+    const current=aimAt(e.actor,index);
+    if(current){
+      const r=current.review;
+      add(body,'h3','当时的个人目标 · '+(data.pursuit?verdicts[r.verdict||'start']:'沿用'));
+      if(data.pursuit&&r.verdict&&r.verdict!=='keep')
+        add(body,'p','此前　'+(rounds[index-1].residents[e.actor].goal||'暂未设定'),'sub');
+      add(body,'p',r.goal||'暂未设定具体目标','indent');
+      add(body,'p','长期利益　'+r.interest);
+      add(body,'p','个人取舍　'+r.tradeoff);
+      if(r.test)add(body,'p','本人判断标准　'+r.test);
+      if(data.pursuit){
+        if(r.trigger==='start')add(body,'p','本人先根据性格和基本生活条件定下打算，再看到周围的人与操作格式。','sub');
+        if(r.assessment)add(body,'p','本人自评　'+r.assessment);
+        if(r.ref)links(body,'复盘依据',[r.ref]);
+        add(body,'p',triggers[r.trigger]+' · 预定第 '+r.review_day+' 天再看。自评只代表本人判断。','sub');
+      }else links(body,'上次打算',[current.action.id]);
+    }
+    add(body,'h3','选择本轮行动时');
     if(data.source==='model'){
+      if(data.review_calls)add(body,'p',meta.model+' · 个人复盘 '+data.review_calls+' 次调用 · 行动 '+(data.calls-data.review_calls)+' 次调用','sub');
       add(body,'p','当时同地　'+(data.nearby.map(nameOf).join('、')||'独处'),'sub');
       if(data.outcome){
         const o=data.outcome;
         add(body,'p','本人背包已空，连续缺餐 '+o.days_hungry+' 晚。'+(o.hunger_limit?'已告知连续 '+o.hunger_limit+' 晚缺餐会死亡。':''),'indent');
       }
-      if(data.calls>1)add(body,'p','本次决策含 '+(data.calls-1)+' 次格式修正。','sub');
+      const repairs=data.calls-1-Number(Boolean(data.pursuit));
+      if(repairs>0)add(body,'p','本次决策含 '+repairs+' 次格式修正。','sub');
+      if(data.rethink)add(body,'p','本人要求在下次自主决策前重新考虑目标。','sub');
       if(data.lookup)add(body,'p','本人查阅公告　'+data.lookup+' · '+(data.bulletin?.length||0)+' 条匹配','sub');
       for(const [key,label] of Object.entries(fieldName))links(body,label,data[key]);
       const people=Object.entries(data.contacts||{});
@@ -837,7 +985,7 @@ function trace(id,back=false){
     const button=add(body,'button','转到第 '+frame.day+' 天的个人记录 →','trace');
     button.onclick=()=>{
       modal.close();
-      $('resident').value=e.actor;tab='全部';$('filter').value='';$('across').checked=false;
+      rosterId=$('resident').value=e.actor;tab='全部';$('filter').value=$('rosterQuery').value='';$('across').checked=false;
       show(index);$('person').scrollIntoView({block:'start'});
     };
   }
@@ -857,7 +1005,7 @@ function renderEntry(e){
   if(e.actor){
     add(row,'button',nameOf(e.actor),'actor').onclick=()=>{
       $('resident').value=e.actor;
-      tab='全部';$('filter').value='';page=0;research();drawPerson();drawFeed();
+      tab='全部';$('filter').value='';$('resident').dispatchEvent(new Event('change'));
       $('person').scrollIntoView({block:'nearest'});
     };
   }
@@ -911,6 +1059,131 @@ function drawFeed(extend=false){
   if(!matches.length) add($('entries'),'article',(history||across?'截至本轮':'当日截至所选时段')+'没有匹配的记录。','sub');
   $('more').hidden=matches.length<=limit;
 }
+function aimAt(rid,until=cursor){
+  for(let i=until;i>=0;i--){
+    const choice=rounds[i].choices?.[rid];
+    if(choice?.pursuit)return {review:choice.pursuit,action:decisions.get(i+'/'+rid)};
+  }
+}
+function renderCard(id){
+  const box=$('residentCard');
+  box.replaceChildren();
+  box.hidden=!id;
+  if(!id)return;
+  const p=rounds[cursor].residents[id], aim=aimAt(id)?.review;
+  const head=add(box,'div','','row');
+  add(head,'h3',p.name);
+  const open=add(head,'button','个人经历 →','trace');
+  const model=p.age<18?'未独立决策':meta.mode==='baseline'?'离线规则':
+    meta.model+(meta.thinking===undefined?'':meta.thinking?' · 思考模式开启':' · 思考模式关闭');
+  add(box,'p',id+' · '+p.age+' 岁 · '+(p.alive?locationName(p.site):'已故'),'sub');
+  add(box,'p',model,'sub');
+  const detail=(block,label,value)=>{
+    const row=add(block,'p','');
+    add(row,'strong',label);
+    add(row,'span',value);
+  };
+  const goals=add(box,'div','','purpose');
+  detail(goals,p.alive?'个人目标':'生前目标',p.goal||(aim?'暂未设定':'未记录'));
+  if(aim){
+    detail(goals,'在意的利益',aim.interest);
+    detail(goals,'个人取舍',aim.tradeoff);
+    if(aim.test)detail(goals,'自定标准',aim.test);
+  }
+  if(p.outlook&&p.outlook!==p.goal)detail(goals,'个人看法',p.outlook);
+  if(p.temperament){
+    add(box,'small','性格倾向 · 1 至 10');
+    const bars=add(box,'div','','traits');
+    for(const [label,n] of Object.entries(p.temperament)){
+      const row=add(bars,'div',label);
+      add(row,'b',n);
+      add(add(row,'i',''),'span','').style.width=(n*10)+'%';
+    }
+  }else add(box,'p','这份存档未记录性格数值。','sub');
+  if(p.parents?.length)detail(box,'父母',p.parents.map(nameOf).join('、'));
+  if(p.carers?.length)detail(box,'照护人',p.carers.map(nameOf).join('、'));
+  if(p.co_parent)detail(box,'本人选择的共同抚养人',nameOf(p.co_parent));
+  const action=prefix.findLast(e=>e.actor===id&&e.kind==='action');
+  if(action){
+    const recent=add(box,'details','');
+    add(recent,'summary',aim?.assessment?'最近行动与复盘':'最近行动');
+    detail(recent,'第 '+action.day+' 天',describe(action));
+    if(aim?.assessment)detail(recent,'本人自评',aim.assessment);
+  }
+  open.onclick=()=>{
+    $('resident').value=id;
+    if(meta.autonomy)theme=aimTopic;
+    toggleRoster(false);
+    $('resident').dispatchEvent(new Event('change'));
+    ($('research').hidden?$('person'):$('research')).scrollIntoView({block:'start'});
+  };
+}
+function drawRoster(){
+  if($('roster').hidden)return;
+  const f=rounds[cursor], query=$('rosterQuery').value.trim().toLowerCase(),sort=$('rosterSort').value;
+  const everyone=Object.entries(f.residents);
+  const rows=everyone.filter(([id,p])=>[id,p.name,p.site,locationName(p.site),p.goal].join(' ').toLowerCase().includes(query));
+  if(sort!=='id')rows.sort(([,a],[,b])=>sort==='age'?b.age-a.age:a[sort]-b[sort]);
+  const living=count(everyone,([,p])=>p.alive);
+  $('rosterTime').textContent=date(f)+' · 在世 '+living+' 人'+(living<everyone.length?' · 已故 '+(everyone.length-living)+' 人':'')+
+    (query?' · 匹配 '+rows.length+' 人':' · 选择居民查看详情');
+  const list=$('residentRows');
+  list.replaceChildren();
+  $('emptyRoster').hidden=Boolean(rows.length);
+  function select(rid){
+    rosterId=rid;
+    for(const tr of list.children){
+      const active=tr.dataset.rid===rid;
+      tr.classList.toggle('selected',active);
+      tr.querySelector('button').setAttribute('aria-pressed',String(active));
+    }
+    renderCard(rid);
+  }
+  for(const [id,p] of rows){
+    const row=add(list,'tr','');
+    row.dataset.rid=id;
+    const identity=add(row,'td','');
+    add(identity,'button',p.name);
+    add(identity,'small',id);
+    row.onclick=()=>{
+      select(id);
+      if($('rosterList').classList.contains('expanded')&&window.innerWidth<=1000)
+        $('residentCard').scrollIntoView({block:'nearest'});
+    };
+    const source=f.choices?.[id]?.source;
+    const label=!p.alive?'已故':p.age<18?'未成年':source==='plan'?'执行计划':source==='model'?'自主决策':
+      source==='baseline'?'规则决策':f.choices?'本轮未唤醒':'未记录';
+    const method=add(row,'td','');
+    add(method,'span',p.age<18?'—':meta.mode==='baseline'?'离线规则':meta.model,'model');
+    add(method,'small',label);
+    add(row,'td',p.age);
+    add(row,'td',p.alive?locationName(p.site):'—');
+    add(row,'td',p.alive?p.food:'—',p.alive&&!p.food?'low':'');
+    add(row,'td',p.alive?p.energy:'—');
+    add(row,'td',p.days_hungry==null?'—':p.days_hungry+' 晚',p.days_hungry?'low':'');
+  }
+  select(rows.some(([id])=>id===rosterId)?rosterId:rows[0]?.[0]);
+  const current=list.querySelector('.selected');
+  if(current)$('rosterList').scrollTop=current.offsetTop-list.offsetTop;
+  const expanded=$('rosterList').classList.contains('expanded');
+  $('allResidents').hidden=!expanded&&$('rosterList').scrollHeight<=$('rosterList').clientHeight;
+  $('allResidents').textContent=expanded?'收起名单 ↑':'展开全部 '+rows.length+' 人 ↓';
+  $('allResidents').setAttribute('aria-expanded',String(expanded));
+}
+$('allResidents').onclick=()=>{
+  const expanded=$('rosterList').classList.toggle('expanded');
+  drawRoster();
+  if(!expanded)$('roster').scrollIntoView({block:'start'});
+};
+function toggleRoster(open){
+  $('roster').hidden=!open;
+  $('toggleRoster').setAttribute('aria-expanded',String(open));
+  if(open)drawRoster();
+}
+$('toggleRoster').onclick=()=>toggleRoster($('roster').hidden);
+$('rosterQuery').oninput=drawRoster;
+$('rosterSort').onchange=drawRoster;
+
 function drawPerson(){
   const p=person();
   $('person').hidden=!p;
@@ -919,9 +1192,23 @@ function drawPerson(){
   $('profile').replaceChildren();
   add($('profile'),'p',$('resident').value+' · '+p.age+' 岁 · '+(p.alive?locationName(p.site):'已故'),'sub');
   add($('profile'),'p','随身粮食 '+p.food+' 份　体力 '+p.energy);
-  add($('profile'),'p','目标　'+p.goal);
+  add($('profile'),'p','目标　'+(p.goal||'暂未设定'));
   if(p.outlook&&p.outlook!==p.goal)add($('profile'),'p','看法　'+p.outlook);
   const id=$('resident').value;
+  const reviews=prefix.filter(e=>e.actor===id&&e.kind==='action'&&inputOf(e)?.pursuit);
+  if(reviews.length){
+    const current=inputOf(reviews.at(-1)).pursuit;
+    add($('profile'),'p','利益　'+current.interest);
+    add($('profile'),'p','取舍　'+current.tradeoff);
+    const history=add($('profile'),'details','');
+    add(history,'summary','目标与复盘 · '+reviews.length+' 条');
+    for(const e of reviews.toReversed()){
+      const r=inputOf(e).pursuit;
+      const row=add(history,'p','第 '+e.day+' 天 · '+verdicts[r.verdict||'start']+'　');
+      inspectButton(row,e.id);
+      add(row,'span',r.assessment||r.goal||r.interest);
+    }
+  }
   const notes=prefix.filter(e=>e.actor===id&&e.kind==='reflection'&&e.ok);
   if(notes.length){
     const block=add($('profile'),'details','');
@@ -985,7 +1272,7 @@ function show(index){
   prefix=rounds.slice(0,index+1).flatMap(f=>f.events.map(e=>({...e,slot:f.slot,day:f.day})));
   events=prefix.filter(e=>e.day===frame.day);
   page=0;
-  compare();research();
+  drawRoster();compare();research();
   const nights=events.filter(e=>e.kind==='night');
   const care=events.filter(e=>e.kind==='care');
   const harvests=events.filter(e=>e.action==='harvest'&&e.ok);
@@ -1014,7 +1301,7 @@ function show(index){
   }
   const policy={off:'关闭',auto:'自动',review:'人工审核'};
   $('seed').textContent='初始 '+meta.population+' 人　种子 '+meta.seed+
-    (frame.extensions?'　工具开发 '+policy[frame.extensions]:'')+(meta.hunger_feedback?'　缺餐反馈':'');
+    (frame.extensions?'　工具开发 '+policy[frame.extensions]:'')+(meta.autonomy?'　自主目标':meta.hunger_feedback?'　缺餐反馈':'');
   drawDaily();timeline();drawExtensions();drawPerson();drawFeed();
 }
 $('issue').onchange=()=>{readIssue();fold(false)};
@@ -1023,11 +1310,19 @@ $('prev').onclick=()=>show(cursor-1);
 $('next').onclick=()=>show(cursor+1);
 $('day').onchange=()=>show(days.get(Number($('day').value)).at(-1));
 $('slot').onchange=()=>show(Number($('slot').value));
-$('resident').onchange=()=>{page=0;research();drawPerson();drawFeed()};
+$('resident').onchange=()=>{
+  if($('resident').value){
+    rosterId=$('resident').value;
+    $('rosterQuery').value='';
+    drawRoster();
+  }
+  page=0;research();drawPerson();drawFeed();
+};
 $('across').onchange=()=>drawFeed();
 $('request').onchange=()=>drawFeed();
 $('filter').oninput=()=>drawFeed();
 $('more').onclick=()=>{limit+=40;drawFeed(true)};
 selectRun(0);
+toggleRoster(Boolean(meta.autonomy)||location.hash==='#residents');
 </script>
 </html>
