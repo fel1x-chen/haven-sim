@@ -51,20 +51,29 @@ def apply(world, project, actor, action, active, available, locked):
              and 0 < v <= 8 for k, v in parts.items()), "invalid_materials")
     food = action.get("food", 0)
     _require(type(food) is int and -12 <= food <= 12, "invalid_goods")
+    pack = action.get("pack", 0)
+    _require(type(pack) is int and -12 <= pack <= 12, "invalid_goods")
+    _require("pack" not in action or "device" in action, "wrong_device")
+    device = None
+    if "device" in action:
+        device = objects.device(world, actor, action["device"], spec["name"], supplied, locked)
     ctx = {"actor": actor, "day": world["day"], "slot": world["slot"], "site": person["site"],
            "hour": timing.hour(world), "farms": [k for k in "ABCDE" if k in world["stores"]],
            "lines": world["lines"], "owner": old["owner"], "exists": rid in records,
            "reserve": old["reserve"], "food": food, "proof": proof, "items": supplied,
-           "materials": parts}
+           "materials": parts, "device": device | {"id": action["device"]} if device else None, "pack": pack}
     result = sandbox.run(spec["source"], ctx, old["data"], op, args)
     if result.keys() == {"error"} and _text(result["error"], 160):
         raise Refusal(result["error"])
-    _require({"state", "text"} <= result.keys() <= {"state", "text", "product", "food"}
+    _require({"state", "text"} <= result.keys() <= {"state", "text", "product", "food", "pack"}
              and isinstance(result["state"], dict) and _value(result["state"])
-             and _text(result["text"], 240), "return state (object), text (1..240), optional food, product")
+             and _text(result["text"], 240), "return state (object), text (1..240), optional food, product, pack")
     _require(type(result.get("food", 0)) is int and result.get("food", 0) == food, "no_consent")
+    _require(type(result.get("pack", 0)) is int and result.get("pack", 0) == pack, "no_consent")
     _require(old["reserve"] + food >= 0, "empty_reserve")
-    _require(0 <= person["food"] - food <= 12, "insufficient_food" if food > 0 else "bag_full")
+    if device:
+        _require(0 <= device["food"] + pack <= device["capacity"], "item_capacity")
+    _require(0 <= person["food"] - food - pack <= 12, "insufficient_food" if food + pack > 0 else "bag_full")
 
     # No mutation until all output and account checks have passed. make validates before committing.
     details = {"result": result["text"]}
@@ -75,7 +84,11 @@ def apply(world, project, actor, action, active, available, locked):
                                            tool=spec["name"])
     if food:
         details["food"] = food
-        person["food"] -= food
+    if device:
+        device["food"] += pack
+        locked.add(action["device"])
+        details.update(device=action["device"], pack=pack, device_food=device["food"])
+    person["food"] -= food + pack
     record = {"owner": old["owner"], "reserve": old["reserve"] + food, "data": result["state"]}
     records.pop(rid, None)
     records[rid] = record

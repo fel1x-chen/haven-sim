@@ -6,13 +6,14 @@ from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
+from random import Random
 import sqlite3
 import sys
 
 from . import brains, daily, developer, extensions, report, runner, timing
 from .archive import Archive
 from .population import new_world
-from .verify import verify
+from .verify import fork, verify
 
 
 def _positive(value):
@@ -29,6 +30,9 @@ def _parser():
     resume = commands.add_parser("resume", help="接着上次存档继续，保留原决策模式")
     export = commands.add_parser("report", help="离线导出既有回放")
     check = commands.add_parser("verify", help="离线重放已存决策并逐轮核对结算，仅读取存档")
+    branch = commands.add_parser("fork", help="复制已结算历史，创建独立世界")
+    branch.add_argument("--output", type=Path, required=True, help="新存档路径")
+    branch.add_argument("--turn", type=_positive, help="截至指定结算轮次，默认最后一轮")
     residents = commands.add_parser("residents", help="只读查看最近结算后的居民、模型和个人属性")
     manage = commands.add_parser("extensions", help="查看居民需求、验证结果和审核状态")
     manage.add_argument("--ref", help="需求事件编号，如 E8")
@@ -38,19 +42,22 @@ def _parser():
     action.add_argument("--reject", metavar="理由", help="驳回候选工具")
     action.add_argument("--disable", metavar="理由", help="下一日停用，保留历史")
     action.add_argument("--enable", action="store_true", help="次日恢复已停用的同一版本，沿用记录和余额")
-    for command in (run, resume, export, manage, residents, check):
+    for command in (run, resume, export, manage, residents, check, branch):
         command.add_argument("--db", type=Path, default=Path("runs/haven.db"),
                              help="SQLite 存档，默认 runs/haven.db")
     for command in (run, resume):
         span = command.add_mutually_exclusive_group()
         span.add_argument("--rounds", type=_positive, help="推进指定轮数，含事件唤醒")
         span.add_argument("--days", type=_positive, help="推进至指定次数的夜间结算，默认一天")
-        command.add_argument("--workers", type=_positive, default=4, help="并发模型请求数，默认 4")
+        command.add_argument("--workers", type=_positive, default=4, help="DeepSeek 并发数，默认 4。本地请求串行")
         command.add_argument("--extensions", choices=["off", "review", "auto"],
                              help="停用开发、生成后人工审核或验证后自动批准，续跑时仅覆盖本次")
     run.add_argument("--population", type=_positive, default=100, help="初始人口 1 至 100，默认 100")
     run.add_argument("--seed", type=int, default=42, help="随机种子，默认 42")
     run.add_argument("--fixed", action="store_true", help="关闭自然出生和死亡")
+    run.add_argument("--local-model", help="本机 OpenAI 兼容服务中的模型名，默认全员本地")
+    run.add_argument("--local-count", type=_positive, help="随机选取的本地初始居民数，其余使用 DeepSeek")
+    run.add_argument("--local-port", type=_positive, help="本机 127.0.0.1 的服务端口，默认 8080")
     run.add_argument("--memory", choices=["long", "recent"], default="long", help="回忆旧事或只提供近期经历")
     run.add_argument("--no-relationships", action="store_true", help="不向居民提供往来和个人信任摘要")
     mode = run.add_mutually_exclusive_group()
@@ -70,6 +77,8 @@ def _residents(world, metadata):
             model = "已故"
         elif p["age"] < world["population_rules"]["adult_age"]:
             model = "尚未独立决策"
+        elif runner.is_local(metadata, rid):
+            model = "本地 · " + metadata["local"]["model"]
         elif metadata.get("thinking"):
             model += "（思考模式）"
         print(f"{rid} {p['name']} · {model} · {p['age']} 岁 · {p['site']} · "
@@ -118,8 +127,8 @@ def _manage(args, archive, world, metadata):
         if archive.pending():
             raise ValueError("有未结算的居民决策，请先使用 resume 完成当前轮。")
         if args.develop:
-            if metadata["mode"] == "baseline":
-                raise ValueError("离线基准不能调用模型开发。")
+            if metadata["mode"] in ("baseline", "local"):
+                raise ValueError("离线模拟不能调用 DeepSeek 开发。")
             developer.develop(world, args.ref)
         elif args.approve:
             extensions.review(world, args.ref, "approved", "维护者批准。")
@@ -142,7 +151,7 @@ def _print_cost(label, usages):
 
 
 def _require_key(mode):
-    if mode == "deepseek" and not os.environ.get("DEEPSEEK_API_KEY"):
+    if mode in ("deepseek", "mixed") and not os.environ.get("DEEPSEEK_API_KEY"):
         raise brains.DecisionError("请配置 DEEPSEEK_API_KEY，或用 run --baseline 做离线试验。")
 
 
@@ -162,6 +171,10 @@ def main(argv=None):
     if create and args.population > 100:
         parser.error("初始人口上限为 100 人。")
     try:
+        if args.command == "fork":
+            turn = fork(args.db, output, args.turn)
+            print(f"独立存档 {output} · 截至第 {turn} 轮")
+            return
         if args.command == "verify":
             count, legacy = verify(args.db)
             print(f"离线核对通过 · 共 {count} 轮结算")
@@ -174,8 +187,23 @@ def main(argv=None):
                 "model": "rules" if args.baseline else brains.MODEL,
                 "population": args.population, "seed": args.seed, "thinking": args.thinking,
             }
+            if args.local_model:
+                count = args.local_count or args.population
+                if args.baseline or count > args.population or (args.local_port or 8080) > 65535:
+                    parser.error("本地模型不能与 --baseline 同用，人数不能超过人口，端口需在 1–65535 内。")
+                residents = Random(f"models:{args.seed}").sample(range(1, args.population + 1), count)
+                metadata["local"] = {"model": args.local_model, "port": args.local_port or 8080,
+                                     "residents": sorted(f"R{i:03d}" for i in residents)}
+                if count == args.population:
+                    if args.thinking or args.extensions not in (None, "off"):
+                        parser.error("全本地模式不调用 DeepSeek 思考或工具开发。")
+                    metadata.update(mode="local", model=args.local_model)
+                else:
+                    metadata["mode"] = "mixed"
+            elif args.local_count or args.local_port:
+                parser.error("请用 --local-model 指定本地模型。")
             if not args.baseline:
-                metadata["extensions"] = args.extensions or "review"
+                metadata["extensions"] = args.extensions or ("off" if args.local_model else "review")
                 metadata["hunger_feedback"] = True
                 metadata["autonomy"] = True
                 metadata["grounded"] = True
@@ -213,7 +241,10 @@ def main(argv=None):
                 if args.rounds is None and args.days is None:
                     args.days = 1
                 span = f"{args.rounds} 轮" if args.rounds else f"{args.days} 天"
-                print(f"Haven · {metadata['model']}　推进 {span}　存档 {args.db}", flush=True)
+                model = metadata["model"]
+                if metadata["mode"] == "mixed":
+                    model += " + " + metadata["local"]["model"]
+                print(f"Haven · {model}　推进 {span}　存档 {args.db}", flush=True)
                 runner.execute(archive, args.rounds, args.workers,
                                progress=lambda frame: _progress(frame, editions), policy=args.extensions, days=args.days)
                 world, _ = archive.load()
@@ -234,7 +265,15 @@ def main(argv=None):
             output.write_text(html, encoding="utf-8")
             print(f"累计 {len(history)} 轮　居民模型调用 {usage['calls']} 次　"
                   f"输入 {usage['prompt_tokens']} tokens　输出 {usage['completion_tokens']} tokens")
-            inputs = [c["usage"] for f in history for c in f.get("choices", {}).values() if "usage" in c]
+            inputs = [c["usage"] for f in history for rid, c in f.get("choices", {}).items()
+                      if "usage" in c and not runner.is_local(metadata, rid)]
+            if metadata["mode"] == "mixed":
+                local = [c["usage"] for f in history for rid, c in f["choices"].items()
+                         if "usage" in c and runner.is_local(metadata, rid)]
+                for group, label in ((local, "本地"), (inputs, "DeepSeek")):
+                    print(f"{label} 居民 {sum(u.get('calls', 1) for u in group)} 次调用　"
+                          f"输入 {sum(u['prompt_tokens'] for u in group)} tokens　"
+                          f"输出 {sum(u['completion_tokens'] for u in group)} tokens")
             if inputs and all("cached" in u for u in inputs):
                 cached = sum(u["cached"] for u in inputs)
                 total = sum(u["prompt_tokens"] for u in inputs)

@@ -3,7 +3,7 @@
 from copy import deepcopy
 from random import Random
 
-from . import agreements, extensions, mind, objects, timing
+from . import agreements, commons, exchange, extensions, mind, objects, timing
 from .population import active_ids, end_day
 from .settlement import farms, settle, sites
 
@@ -15,6 +15,7 @@ RESIDENT_FIELDS = ("name", "age", "site", "food", "energy", "days_hungry", "goal
 def stock(world: dict) -> int:
     return (sum(world["stores"].values()) + sum(p["food"] for p in world["residents"].values())
             + sum(o["food"] for o in world.get("objects", {}).values())
+            + sum(r["food"] for r in world.get("commons", {}).values())
             + sum(r["reserve"] for p in world.get("projects", {}).values()
                   if "source" in p.get("spec", {}) for r in p.get("records", {}).values()))
 
@@ -36,6 +37,10 @@ def observation(world: dict, actor: str) -> dict:
         "memory": deepcopy(person.get("memory", [])),
     }
     tools = extensions.catalogue(world, actor)
+    if offers := exchange.visible(world, actor):
+        view["exchanges"] = offers
+    if records := commons.visible(world, actor):
+        view["commons"] = records
     if tools:
         view["tools"] = tools
     requests = [{"ref": ref, "need": p["need"], "stage": p["stage"], "note": p.get("note", "")}
@@ -148,6 +153,11 @@ def _remember(world, active, events, present, decisions):
             personal[actor].append(record)
         if kind == "action" and event["ok"] and event["action"] != "wait":
             observed = {k: v for k, v in record.items() if k not in ("intent", "ref", "need", "duplicate_of")}
+            if event["action"] == "exchange":
+                terms = event["details"]
+                other = terms["buyer"] if actor == terms["seller"] else terms["seller"]
+                personal[other].append(observed)
+                continue
             for rid in present[event["site"]]:
                 if rid != actor:
                     bucket = personal if event["details"].get("to") == rid else shared
@@ -156,7 +166,7 @@ def _remember(world, active, events, present, decisions):
             audience = world["messages"][event["id"]]["audience"]
             observed = {k: v for k, v in record.items() if k != "site"}
             observed["speaker"] = world["residents"][actor]["name"]
-            if event.get("channel") == "local":
+            if event.get("channel") == "local" and actions[actor]["action"] != "exchange":
                 # Keep the visible outcome attached even if other voices crowd out the action.
                 action = actions[actor]
                 onsite = {k: action[k] for k in ("id", "action", "ok", "site")}
@@ -190,7 +200,8 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     if due != intents.keys():
         raise ValueError("Expected one intent per resident due to decide")
     decisions = intents
-    views = {rid: observation(world, rid) for rid, intent in decisions.items() if "reflection" in intent}
+    views = {rid: observation(world, rid) for rid, intent in decisions.items()
+             if "reflection" in intent or isinstance(intent.get("message"), dict) and "source" in intent["message"]}
     intents = {**decisions, **{rid: {"site": people[rid]["site"], "action": {"type": "wait"}}
                               for rid in active - due}}
     updates = extensions.take_updates(world)
@@ -207,6 +218,8 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         intent = intents[actor]
         if "pursuit" in intent:
             people[actor]["goal"], people[actor]["pursuit"] = mind.split_review(intent["pursuit"])
+            if change := intent["pursuit"].get("trait"):
+                people[actor]["temperament"][change["name"]] = change["value"]
         if intent.get("rethink"):
             people[actor]["pursuit"]["rethink"] = True
         if actor in decisions and actor not in world.get("plans", {}):
@@ -240,6 +253,12 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
             events.append({"kind": "rejected", "actor": actor, "site": site,
                            "ok": False, "reason": str(exc), "text": str(exc)})
             continue
+        if "source" in msg:
+            citation = mind.transmission(world, views[actor], msg["source"], audience)
+            if citation:
+                event["source"] = citation
+            else:
+                event["source_unavailable"] = True
         if event["kind"] == "respond":
             positions = stances.setdefault(event["ref"], {})
             if event["stance"] == "withdraw":
@@ -256,6 +275,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     events.extend(actions[len(order):])
     if slot == "night":
         events.extend(end_day(world, Random(f"{seed}:{day}:population")))
+        commons.retire(world, events)
 
     for i, event in enumerate(events, first_id):
         event["id"] = f"E{i}"

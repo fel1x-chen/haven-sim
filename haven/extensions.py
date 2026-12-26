@@ -112,6 +112,8 @@ def invoke(tools, action, event, active, day, touched, *, world, available, lock
             details["result"] = str(exc)
             return "tool_refused"
     else:
+        if "device" in action or "pack" in action:
+            return "invalid_arguments"
         details["changes"] = rules.apply(project["spec"], project["records"], operation, args,
                                          actor=event["actor"], day=day, site=event["site"], active=active)
     touched.add((name, key))

@@ -29,12 +29,22 @@ def _baseline(view, seed):
     return {"site": person["site"], "action": {"type": "wait"}}
 
 
-def _answers(call, requests, workers, thinking):
+def is_local(metadata, actor):
+    return metadata.get("mode") == "local" or actor in metadata.get("local", {}).get("residents", ())
+
+
+def _answers(call, requests, workers, metadata):
     if not requests:
         return
     error = None
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(call, view, thinking=thinking): actor for actor, view in requests.items()}
+    with ThreadPoolExecutor(max_workers=workers) as pool, ThreadPoolExecutor(max_workers=1) as local_pool:
+        futures = {}
+        for actor, view in requests.items():
+            if is_local(metadata, actor):
+                future = local_pool.submit(call, view, local=metadata["local"])
+            else:
+                future = pool.submit(call, view, thinking=metadata["thinking"])
+            futures[future] = actor
         for future in as_completed(futures):
             if future.cancelled():
                 continue
@@ -56,7 +66,6 @@ def _decisions(archive, world, metadata, workers, policy):
     intents = {actor: entry for actor, entry in pending.items() if actor not in reviews}
     plans = world.get("plans", {})
     requests = {}
-    thinking = metadata["thinking"]
     for actor in timing.due(world):
         if actor in intents:
             continue
@@ -87,14 +96,16 @@ def _decisions(archive, world, metadata, workers, policy):
     if metadata.get("autonomy"):
         reasons = {actor: mind.review_reason(view) for actor, view in requests.items() if actor not in reviews}
         due = {actor: requests[actor] for actor, reason in reasons.items() if reason}
-        for actor, review, usage in _answers(brains.review, due, workers, thinking):
+        for actor, review, usage in _answers(brains.review, due, workers, metadata):
             reviews[actor] = {"_review": review | {"trigger": reasons[actor]}, "usage": usage}
             archive.record(actor, reviews[actor], usage)
         for actor, entry in reviews.items():
             view = requests[actor]
             view["self"]["goal"], view["pursuit"] = mind.split_review(entry["_review"])
+            if change := entry["_review"].get("trait"):
+                view["self"]["temperament"][change["name"]] = change["value"]
 
-    for actor, intent, usage in _answers(brains.decide, requests, workers, thinking):
+    for actor, intent, usage in _answers(brains.decide, requests, workers, metadata):
         audit = mind.audit(requests[actor])
         prior = reviews.get(actor)
         if prior:
@@ -118,18 +129,18 @@ def _end_day(archive, world, frame, mode, policy):
                 extensions.transition(world, ref, "invalid", str(exc))
             frame["events"].extend(extensions.take_updates(world))
     frames = archive.today(frame["day"]) + [frame]
-    frame["daily"], usage = daily.build(frames, use_model=mode == "deepseek")
+    frame["daily"], usage = daily.build(frames, use_model=mode in ("deepseek", "mixed"))
     if usage:
         frame["daily_usage"] = usage
 
 
 def execute(archive: Archive, rounds: int | None, workers: int = 4, progress=None, *, policy=None, days=None) -> None:
     world, metadata = archive.load()
-    if metadata["mode"] not in ("baseline", "deepseek"):
-        raise ValueError("Expected baseline or deepseek mode.")
+    if metadata["mode"] not in ("baseline", "deepseek", "mixed", "local"):
+        raise ValueError("Unsupported simulation mode.")
     policy = policy or metadata.get("extensions", "off")
-    if metadata["mode"] == "baseline" and policy != "off":
-        raise ValueError("离线基准不能启用模型开发。")
+    if metadata["mode"] in ("baseline", "local") and policy != "off":
+        raise ValueError("离线模拟不能启用 DeepSeek 工具开发。")
     if (rounds is None) == (days is None):
         raise ValueError("Specify either rounds or days")
     remaining = rounds if days is None else days

@@ -70,6 +70,24 @@ class PrivateAims(unittest.TestCase):
         self.assertEqual(a.usage()["calls"], 4)
         self.assertFalse(a.pending())
 
+    def test_trait_change_requires_visible_evidence_and_affects_only_later_decisions(self):
+        tmp = self.enterContext(TemporaryDirectory())
+        archive = Archive(Path(tmp) / "traits.db", create=True)
+        self.addCleanup(archive.close)
+        world = new_world(1)
+        original = world["residents"]["R001"]["temperament"]["信任倾向"]
+        archive.initialize(world, {"mode": "deepseek", "seed": 42, "thinking": False, "autonomy": True})
+        trait = {"name": "信任倾向", "value": 11 - original}
+        answers = [ORIGIN, WAIT | {"rethink": True}, REVIEW | {"trait": trait, "ref": "E90"},
+                   REVIEW | {"trait": trait}, WAIT]
+        with patch("haven.brains.request_json", side_effect=[(a, USAGE) for a in answers]) as ask:
+            runner.execute(archive, 2)
+        self.assertEqual(ask.call_count, 5)
+        self.assertEqual(ask.call_args.args[1]["self"]["temperament"]["信任倾向"], trait["value"])
+        self.assertEqual([f["residents"]["R001"]["temperament"]["信任倾向"] for f in archive.history()],
+                         [original, trait["value"]])
+        self.assertEqual(archive.load()[0]["residents"]["R001"]["temperament"]["信任倾向"], trait["value"])
+
     def test_private_stakes_and_feedback_are_not_shared_with_witnesses_or_the_paper(self):
         w = new_world(2)
         act = {"type": "take", "item": "food", "container": "north", "qty": 2}
@@ -127,6 +145,19 @@ class PrivateAims(unittest.TestCase):
         with patch("haven.brains.request_json", return_value=(WAIT | {"reflection": {"note": "n", "goal": "x"}}, USAGE)):
             with self.assertRaisesRegex(brains.DecisionError, "reflection.goal"):
                 brains.decide(view)
+
+    def test_failed_handling_explains_the_item_type_only_to_the_actor(self):
+        w = new_world(2)
+        take = {"type": "handle", "operation": "take", "item": "wood"}
+        attempt = WAIT | {"site": "factory1", "action": take, "pursuit": start(w)}
+        witness = WAIT | {"site": "factory1", "pursuit": start(w, "R002")}
+        engine.resolve(w, {"R001": attempt, "R002": witness}, 17)
+        actor = brains._payload(engine.observation(w, "R001"))
+        self.assertEqual(actor["last_failure"]["ref"], actor["results"][-1][0])
+        self.assertIn("wood", actor["last_failure"]["meaning"])
+        self.assertNotIn("last_failure", brains._payload(engine.observation(w, "R002")))
+        engine.resolve(w, {"R001": WAIT, "R002": WAIT}, 17)
+        self.assertNotIn("last_failure", brains._payload(engine.observation(w, "R001")))
 
     def test_unavailable_operations_leave_a_receipt_without_granting_effects(self):
         w = new_world(2)

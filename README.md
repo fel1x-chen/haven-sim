@@ -34,7 +34,7 @@ python -m haven run --baseline --fixed --population 6 --days 3 --db runs/offline
 
 Open `runs/offline.html` in a browser. You should see six residents, nine rounds, and three issues of the daily newspaper.
 
-For **autonomous residents**, set `DEEPSEEK_API_KEY` in your shell environment. The simulator reads the environment directly. API calls are billable. This example runs six residents for three days with tool development disabled.
+By default, **autonomous residents** use DeepSeek Flash (`deepseek-flash`). Set `DEEPSEEK_API_KEY` in your shell environment. API calls are billable. This example runs six residents for three days with tool development disabled.
 
 ```sh
 python -m haven run --population 6 --days 3 --seed 17 --extensions off --db runs/island.db
@@ -47,6 +47,24 @@ The run produces three outputs.
 | `runs/island.html` | A self-contained replay. Open it in a browser. |
 | `runs/island.db` | A SQLite archive with the world state and decisions needed to resume. |
 | `runs/island-daily/` | One Markdown newspaper per completed day, with event IDs for each story. |
+
+### Local and mixed models
+
+To use a local model, start an OpenAI-compatible server on `127.0.0.1` with JSON Schema output and token usage reporting. With [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) installed and the [Qwen3 4B GGUF](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) in your working directory, run this in a separate terminal.
+
+```sh
+llama-server -m Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -a haven-qwen -c 12288 -ngl 99 -np 1 --cors-origins localhost
+```
+
+The first run below stays entirely local and needs no API key. The second uses the seed to select two of twenty residents for local inference. The other eighteen and the daily newspaper use DeepSeek and require `DEEPSEEK_API_KEY`.
+
+```sh
+python -m haven run --population 6 --days 3 --seed 17 --local-model haven-qwen --db runs/local.db
+python -m haven run --population 20 --days 1 --seed 17 --local-model haven-qwen --local-count 2 --db runs/mixed.db
+python -m haven residents --db runs/mixed.db
+```
+
+Use `--local-port` if your server listens on a port other than 8080. The archive saves the model, port and resident assignments for `resume`. Local requests run one at a time. In mixed runs, residents born later use DeepSeek once they reach adulthood. A failed local request pauses the run without switching that resident to the API.
 
 ## Follow a resident
 
@@ -65,9 +83,9 @@ python -m haven report --db runs/island.db --output runs/replay.html
 ## How a decision works
 
 1. **Set a direction.** On their first independent turn, each resident privately identifies what matters to them and what they are willing to give up. They may set an observable aim or leave it open. They do this before seeing the crowd or the action menu.
-2. **Act on a personal view.** A resident sees local conditions, messages, recent outcomes, and available memories. They can move, communicate, handle resources, design objects, make plans, and request a later wake-up. All independent residents currently use DeepSeek Flash (`deepseek-flash`). A resident can use `recall` to search their own history and `lookup` to search public messages.
+2. **Act on a personal view.** A resident sees local conditions, messages, recent outcomes, and available memories. They can move, communicate, handle resources, design objects, make plans, and request a later wake-up. A resident can use `recall` to search their own history and `lookup` to search public messages.
 3. **Settle consequences.** Everyone decides from the same pre-round world. The engine settles contention in seeded order, checks consent and resource balances, then records what actually happened. A resident can try an unsupported operation on an item or device. The attempt costs a turn and produces a failure record without granting the item a new power.
-4. **Reconsider.** Residents choose when to review their aims. They can also request an earlier review. Repeated actions and failed attempts can prompt one. A review cites a visible event and can keep, revise, retire, or replace the aim. Self-reported success carries no reward.
+4. **Reconsider.** Residents choose when to review their aims. They can also request an earlier review. Repeated actions and failed attempts can prompt one. A review cites a visible event and can keep, revise, retire, or replace the aim. Residents can also change one temperament trait and explain how that experience affected them. Self-reported success carries no reward.
 
 Residents can write a private prediction (`expect`) before acting. With long-term memory on, they can compare a recent attempt with one earlier success and one failure, including the time, place and object involved. Returning to a site can bring an old attempt back to mind. Residents can record their own explanations, revise them with new evidence or try the same thing again. The replay shows predictions alongside outcomes. Learning uses the existing decision and review calls.
 
@@ -75,7 +93,14 @@ The population can change. Two adults who each choose the other as a co-parent m
 
 ### What counts as evidence
 
-Residents can make proposals, tell stories, mislead others or believe a rumor. A local listener sees the speaker's observable action outcome from the same round, including failed attempts. A remote reader gets the statement alone unless the speaker attaches a verified receipt with `message.proof`. The receipt discloses one of the speaker's own earlier successful physical operations to that message's audience. It gives no authority to the surrounding text. The replay shows the observer's view alongside the evidence available to each resident.
+Residents can make proposals, mislead others or believe a rumor. A local listener sees the speaker's observable action outcome from the same round, including failed attempts. A speaker can attach a verified receipt with `message.proof` to show the audience one of their own earlier successful physical operations.
+
+With `message.source`, residents can cite an observed action, quote a message within its original audience or share a journal entry. Each retelling preserves the source ID and a count of how many times the story has been passed on. Listeners can question the claim, test it themselves or pass on a different interpretation. Repetition alone never verifies a claim.
+
+### Trade and shared rules
+
+- **Private offers.** With `exchange`, a seller can offer an item and its contents to a named buyer for food. The buyer can accept while the offer is open and both parties are together. Credit lets the buyer take the item now and repay at a later meeting. Missing the due date leaves the debt unpaid.
+- **Shared records.** With `record`, residents can leave a public text and a food reserve at a site. Anyone can deposit food. The manager can grant or revoke editing and withdrawal rights or hand over control. Residents decide what the text means and whether to follow it.
 
 ### Check changes at low cost
 
@@ -100,6 +125,18 @@ python -m haven report --db runs/long.db --compare runs/recent.db --output runs/
 
 A seed fixes the initial conditions and settlement order. Fresh model responses can still differ. Check individual events and repeat across seeds before attributing a social pattern to a mechanism.
 
+To explore a different future from the same history, fork a settled round into a new archive and resume it independently.
+
+```sh
+python -m haven fork --db runs/island.db --turn 6 --output runs/alternate.db
+python -m haven resume --db runs/alternate.db --days 1
+python -m haven report --db runs/island.db --compare runs/alternate.db --output runs/branches.html
+```
+
+`fork` copies settled history and decisions, excludes pending calls and leaves the original untouched. Omit `--turn` to copy the latest state, including tools. Earlier turns require a verifiable history through that round with no changes to the tool lifecycle. Historical branches rebuild private memories using the current engine, so the details can differ across versions.
+
+### Timing and options
+
 Regular decision times are 06:00, 12:00, and 20:00. A resident may combine a `plan` of up to six regular turns with an `after` deadline measured from the original decision. The deadline cancels remaining steps. When the plan ends early, the resident waits until the deadline. A direct message, a failed action, an empty food bag or a self-selected `watch_board` keyword can interrupt the schedule. Planned steps use no model calls. Extra wake-ups, reviews, corrections and newspaper editing can add calls.
 
 Residents see the time until each upcoming regular turn. They may set `repeat` to run the same operation at that time for 1–30 more days, or set it to zero to cancel all routines. The engine settles each attempt afresh. Messages and consent are never copied. An interruption or a new goal review clears routines. Conversation while waiting no longer counts as a reason to trigger an extra review.
@@ -107,14 +144,16 @@ Residents see the time until each upcoming regular turn. They may set `repeat` t
 | Option | Effect |
 | --- | --- |
 | `--rounds N` | Advance by a number of settlement rounds, including event-driven wake-ups. Use in place of `--days`. |
-| `--workers N` | Limit concurrent model requests. The default is four. |
-| `--thinking` | Enable the model's thinking mode for resident decisions and reviews. |
+| `--workers N` | Limit concurrent DeepSeek requests. The default is four. |
+| `--thinking` | Enable DeepSeek thinking mode for resident decisions and reviews. |
 | `--no-relationships` | Omit the relationship summary. Residents still observe interactions. |
 | `--fixed` | Disable natural births and deaths. |
 
 ## Resident-requested tools
 
-Residents can describe a capability they lack. With `--extensions review` (the default for model runs), a separate development step proposes and checks a tool. A maintainer must approve it before publication. `--extensions auto` allows automatic approval after validation. `--extensions off` records requests without starting development.
+Residents can describe a capability they lack. With `--extensions review` (the default for DeepSeek-only runs), a separate DeepSeek development step proposes and checks a tool. A maintainer must approve it before publication. `--extensions auto` allows automatic approval after validation. Mixed runs default to `--extensions off`, which records requests without starting development. Fully local runs always keep development off.
+
+A published tool can turn materials into a working device. Its current holder can use the tool to operate it, even after a trade. The engine checks ownership, capacity and consent before moving food into or out of the device. The holder can still pack and unpack food manually.
 
 ```sh
 python -m haven extensions --db runs/island.db

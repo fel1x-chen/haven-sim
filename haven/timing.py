@@ -66,6 +66,10 @@ def _interruptions(world, events):
             hits.update(dict.fromkeys(e["parents"], {"reason": "birth"}))
         if e["kind"] == "action" and e["ok"] and e["details"].get("to"):
             hits[e["details"]["to"]] = {"reason": "delivery"}
+        if e.get("action") == "exchange" and e["ok"]:
+            terms = e["details"]
+            other = terms["buyer"] if actor == terms["seller"] else terms["seller"]
+            hits[other] = {"reason": "exchange", "ref": e["id"]}
         if e.get("action") == "invoke" and e["ok"]:
             for rid, alarm in alarms.items():
                 if rid != actor and alarm.get("watch") == e["details"]["name"]:

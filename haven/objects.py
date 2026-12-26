@@ -55,6 +55,14 @@ def components(world, actor, action, locked):
     return selected
 
 
+def device(world, actor, key, tool, supplied, locked):
+    obj = world["objects"].get(key) if isinstance(key, str) else None
+    _require(obj and obj["holder"] == actor and key not in locked, "item_not_held")
+    _require(obj.get("tool") == tool, "wrong_device")
+    _require(key not in supplied, "invalid_components")
+    return obj
+
+
 def make(world, actor, action, name, available, locked, tool=None):
     _require(isinstance(name, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]{0,47}", name),
              "invalid_item_name")

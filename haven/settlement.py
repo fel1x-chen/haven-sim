@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from . import extensions, objects
+from . import commons, exchange, extensions, objects
 from .rules import RuleError
 
 
@@ -86,11 +86,13 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
     beds = set()
     staffed = False
     transfers = []
+    exchanges = []
     harvests = []
     tools = extensions.live(world)
     touched = set()
     available = {site: parts.copy() for site, parts in world.get("materials", {}).items()}
     locked = set()
+    changed_records = set()
     jobs = []
 
     for actor in order:
@@ -113,8 +115,10 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         person["site"] = event["site"] = site
         if kind == "wait":
             continue
-        if kind in ("invoke", "make", "handle"):
+        if kind in ("invoke", "make", "handle", "record"):
             jobs.append(event)
+        elif kind == "exchange":
+            exchanges.append(event)
         elif kind in ("take", "put", "give"):
             transfers.append(event)
         elif kind == "rest":
@@ -190,6 +194,8 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
                 event["details"] = objects.make(world, actor, action, action.get("name"), available, locked)
             elif event["action"] == "handle":
                 event["details"] = objects.handle(world, actor, action, intents, locked)
+            elif event["action"] == "record":
+                event["details"] = commons.apply(world, actor, action, changed_records, carried)
             else:
                 event["reason"] = extensions.invoke(tools, action, event, intents.keys(), world["day"], touched,
                                                     world=world, available=available, locked=locked)
@@ -204,6 +210,8 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         event["reason"] = _transfer(world, intents, actor, action, stock, carried)
         keys = ("to", "qty") if action["type"] == "give" else ("container", "qty")
         event["details"] = {key: action.get(key) for key in keys}
+
+    exchange.settle(world, intents, exchanges, carried, locked)
 
     nights = []
     for event in events:

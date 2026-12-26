@@ -37,8 +37,12 @@ def _bond(world, actor, other):
 
 
 def _people(event):
-    return {p for p in (event["actor"], event.get("to"), event.get("details", {}).get("to"),
-                        event.get("provider"), *event.get("parents", [])) if p}
+    details = event.get("details", {})
+    people = {p for p in (event["actor"], event.get("to"), details.get("to"),
+                          event.get("provider"), *event.get("parents", [])) if p}
+    if event.get("action") == "exchange":
+        people.update(details[k] for k in ("seller", "buyer") if details.get(k))
+    return people
 
 
 def receipt(world, actor, ref):
@@ -66,6 +70,38 @@ def evidence(view):
     for r in view.get("results", []):
         records.setdefault(r["id"], r | {"actor": view["self"]["id"], "origin": "personal", "ok": "reason" not in r})
     return records
+
+
+def transmission(world, view, ref, audience):
+    """Quote one visible source. Keep a chain of IDs without conferring firsthand evidence."""
+    if not isinstance(ref, str):
+        return None
+    actor = view["self"]["id"]
+    record = evidence(view).get(ref)
+    if not record:
+        record = next((n for n in view.get("journal", []) if n["id"] == ref), None)
+        if not record:
+            return None
+        record = record | {"actor": actor, "origin": "judgment"}
+    source = {"id": ref, "actor": record["actor"], "origin": record["origin"], "root": ref, "hops": 1}
+    if record["origin"] == "speech":
+        allowed = world["messages"][ref]["audience"]
+        if allowed is not None and (audience is None or not set(audience).issubset(allowed)):
+            return None
+        if previous := record.get("source"):
+            source.update(root=previous["root"], hops=previous["hops"] + 1)
+        source["text"] = record["text"]
+        if "stance" in record:
+            source["stance"] = record["stance"]
+    elif record["origin"] == "judgment" and record["actor"] == actor and "note" in record:
+        source["text"] = record["note"]
+    elif ("action" in record and record["action"] != "exchange"
+          and (record.get("kind") == "action" or record["origin"] == "personal")):
+        source.update(action=record["action"], site=record["site"], ok=record["ok"])
+    else:
+        return None
+    source["day"] = record["day"]
+    return source
 
 
 def note_source(view, idea):
@@ -122,7 +158,8 @@ def personal_action(person, record, decision):
         private["expect"] = decision["expect"]
     if not record["ok"] and isinstance(decision.get("action"), dict):
         action = decision["action"]
-        fields = ("operation", "item", "to", "qty", "device", "container", "bed", "name", "materials", "items", "args")
+        fields = ("operation", "item", "to", "qty", "device", "container", "bed", "name", "materials",
+                  "items", "args", "id", "resident", "right", "text", "until", "due", "pack")
         attempt = {k: action[k] for k in fields if k in action and k not in record["details"]}
         if attempt:
             private["attempt"] = attempt
@@ -239,7 +276,7 @@ def _practice(person, actor, recalled):
 
     def operation(e):
         kind = e["action"]
-        if kind in ("handle", "use", "invoke"):
+        if kind in ("handle", "use", "invoke", "exchange", "record"):
             args = parameters(e)
             return kind, args.get("operation"), args.get("name") if kind == "invoke" else None
         return kind
@@ -256,7 +293,7 @@ def _practice(person, actor, recalled):
     def similarity(e):
         other = parameters(e)
         matches = sum(k in params and params[k] == other.get(k)
-                      for k in ("item", "to", "container", "bed", "device", "name"))
+                      for k in ("item", "to", "container", "bed", "device", "name", "id"))
         return matches, e["site"] == latest["site"], e["hour"] == latest["hour"], e["day"], e["hour"]
 
     others = [e for e in history if e["id"] != latest["id"]]
@@ -324,6 +361,7 @@ def recall(world, actor, nearby):
             if query.startswith("e") and query[1:].isdigit():
                 return query.upper() in ids
             return (query.upper() in _people(e) or query in world["residents"][e["actor"]]["name"].casefold()
+                    or query in e.get("source", {}).get("text", "").casefold()
                     or any(query in e.get(k, "").casefold() for k in ("text", "action", "site", "reason", "expect"))
                     or any(query in str(fields.get(k, "")).casefold()
                            for fields in (e.get("details", {}), e.get("attempt", {}))

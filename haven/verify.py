@@ -1,11 +1,12 @@
-"""Replay settled decisions from a read-only snapshot, without running any models."""
+"""Verify or branch a read-only snapshot without running any models."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 from pathlib import Path
 import sqlite3
 
 from . import engine, timing
+from .archive import Archive, _encode
 from .population import new_world
 
 
@@ -18,46 +19,79 @@ def _legacy_outcomes(frame):
             frame["events"][i] = {k: event[k] for k in ("kind", "id", "actor", "site")}
 
 
-def verify(path: Path) -> tuple[int, bool]:
+@contextmanager
+def _snapshot(path):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("BEGIN")
         next_turn, state, meta = db.execute("SELECT turn, world, metadata FROM state").fetchone()
         saved, metadata = json.loads(state), json.loads(meta)
-        seed = metadata["seed"]
-        legacy = metadata["mode"] == "deepseek" and not metadata.get("grounded")
-        world = new_world(metadata["population"], seed)
-        world["demography"] = saved["demography"]
-        for key in ("long_memory", "relationships"):
-            if key in metadata:
-                world[key] = metadata[key]
-
-        count = 0
-        for turn, data in db.execute("SELECT turn, frame FROM frames ORDER BY turn"):
-            if turn != count + 1:
-                raise ValueError(f"缺少第 {count + 1} 轮结算")
-            expected = json.loads(data)
-            if any(e["kind"] == "extension" for e in expected["events"]):
-                raise ValueError(f"第 {turn} 轮包含扩展变更，无法仅用居民决策重放")
-            rows = db.execute("SELECT actor, intent FROM decisions WHERE turn = ?", (turn,))
-            intents = {actor: json.loads(intent) for actor, intent in rows}
-            for intent in intents.values():
-                intent.pop("_input", None)
-            try:
-                actual = engine.resolve(world, intents, seed)
-            except (ValueError, RuntimeError) as exc:
-                raise ValueError(f"第 {turn} 轮无法结算 · {exc}") from exc
-            if legacy:
-                _legacy_outcomes(expected)
-                _legacy_outcomes(actual)
-            for key, value in actual.items():
-                if value != expected.get(key):
-                    raise ValueError(f"第 {turn} 轮结算不符 · {key}")
-            count += 1
-
-        if count != next_turn - 1:
-            raise ValueError(f"第 {count + 1} 轮与存档进度不符")
-        if not count:
+        if next_turn == 1:
             raise ValueError("存档没有已结算的轮次")
+        legacy = metadata["mode"] == "deepseek" and not metadata.get("grounded")
+        yield db, next_turn - 1, saved, metadata, legacy
+
+
+def _replay(db, through, saved, metadata, legacy):
+    seed = metadata["seed"]
+    world = new_world(metadata["population"], seed)
+    world["demography"] = saved["demography"]
+    for key in ("long_memory", "relationships"):
+        if key in metadata:
+            world[key] = metadata[key]
+
+    for turn in range(1, through + 1):
+        frame = db.execute("SELECT frame FROM frames WHERE turn = ?", (turn,)).fetchone()
+        if frame is None:
+            raise ValueError(f"缺少第 {turn} 轮结算")
+        expected = json.loads(frame[0])
+        if any(e["kind"] == "extension" for e in expected["events"]):
+            raise ValueError(f"第 {turn} 轮包含扩展变更，无法仅用居民决策重放")
+        rows = db.execute("SELECT actor, intent FROM decisions WHERE turn = ?", (turn,))
+        intents = {actor: json.loads(intent) for actor, intent in rows}
+        for intent in intents.values():
+            intent.pop("_input", None)
+        try:
+            actual = engine.resolve(world, intents, seed)
+        except (ValueError, RuntimeError) as exc:
+            raise ValueError(f"第 {turn} 轮无法结算 · {exc}") from exc
+        if legacy:
+            _legacy_outcomes(expected)
+            _legacy_outcomes(actual)
+        for key, value in actual.items():
+            if value != expected.get(key):
+                raise ValueError(f"第 {turn} 轮结算不符 · {key}")
+    return world
+
+
+def verify(path: Path) -> tuple[int, bool]:
+    with _snapshot(path) as (db, count, saved, metadata, legacy):
+        world = _replay(db, count, saved, metadata, legacy)
+        if db.execute("SELECT count(*) FROM frames").fetchone()[0] != count:
+            raise ValueError("结算记录与存档进度不符")
         if timing.now(world) != timing.now(saved) or engine.stock(world) != engine.stock(saved):
             raise ValueError(f"第 {count} 轮后的时间或总存粮与存档不符")
         return count, legacy
+
+
+def fork(path: Path, output: Path, turn: int | None = None) -> int:
+    """Start an independent archive immediately after a settled turn."""
+    if output.exists():
+        raise FileExistsError(output)
+    with _snapshot(path) as (db, last, world, metadata, legacy):
+        if turn is None:
+            turn = last
+        if not 1 <= turn <= last:
+            raise ValueError(f"请选择已结算的轮次 1 至 {last}")
+        if turn < last:
+            if legacy:
+                raise ValueError("旧版存档无法完整核对私人记忆，只能从最后一轮分支")
+            world = _replay(db, turn, world, metadata, legacy)
+        elif db.execute("SELECT count(*) FROM frames WHERE turn BETWEEN 1 AND ?", (last,)).fetchone()[0] != last:
+            raise ValueError("结算记录与存档进度不符")
+        with closing(Archive(output, create=True)) as branch, branch.db:
+            branch.db.execute("INSERT INTO state VALUES (1, ?, ?, ?)", (turn + 1, _encode(world), _encode(metadata)))
+            branch.db.executemany("INSERT INTO frames VALUES (?, ?)",
+                                  db.execute("SELECT * FROM frames WHERE turn <= ?", (turn,)))
+            branch.db.executemany("INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
+                                  db.execute("SELECT * FROM decisions WHERE turn <= ?", (turn,)))
+        return turn

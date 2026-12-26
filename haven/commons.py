@@ -1,0 +1,120 @@
+"""Public records with individually delegated editing and withdrawal rights."""
+
+from copy import deepcopy
+import re
+
+from .population import active_ids
+from .rules import _require, _text
+
+
+_FIELDS = {
+    "create": {"name", "text"},
+    "write": {"id", "text"},
+    "grant": {"id", "resident", "right"},
+    "revoke": {"id", "resident", "right"},
+    "transfer": {"id", "resident"},
+    "deposit": {"id", "qty"},
+    "withdraw": {"id", "qty"},
+}
+
+
+def validate(action):
+    op = action.get("operation")
+    _require(isinstance(op, str) and op in _FIELDS, "unknown_operation")
+    _require(action.keys() == _FIELDS[op] | {"type", "operation"}, "invalid_arguments")
+    if op == "create":
+        _require(_text(action["name"], 48) and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]*", action["name"]),
+                 "invalid_record_name")
+    else:
+        _require(_text(action["id"], 64), "invalid_record_id")
+    if "text" in action:
+        _require(_text(action["text"], 240), "invalid_text")
+    if "resident" in action:
+        _require(_text(action["resident"], 64), "invalid_resident")
+    if "right" in action:
+        _require(action["right"] in ("write", "withdraw"), "invalid_grant")
+    if "qty" in action:
+        _require(type(action["qty"]) is int and 1 <= action["qty"] <= 12, "invalid_goods")
+
+
+def visible(world, actor):
+    records = world.get("commons", {})
+    here = world["residents"][actor]["site"]
+    recent = list(records)[-3:]
+    return {key: deepcopy(r) for key, r in records.items()
+            if key in recent or r["site"] == here or actor == r["owner"] or actor in r["rights"]}
+
+
+def _can_withdraw(record):
+    return record["owner"] is not None or any("withdraw" in grants for grants in record["rights"].values())
+
+
+def retire(world, events):
+    """Leave surviving grants intact. Unclaimed stores remain at the record's site."""
+    dead = {e["actor"] for e in events if e["kind"] == "death"}
+    if not dead:
+        return
+    for key, record in world.get("commons", {}).items():
+        if record["owner"] in dead:
+            record["owner"] = None
+        for actor in dead:
+            record["rights"].pop(actor, None)
+        if record["food"] and not _can_withdraw(record):
+            estate = "estate:" + key
+            world["stores"][estate] = record["food"]
+            world["store_sites"][estate] = record["site"]
+            record["food"] = 0
+
+
+def apply(world, actor, action, changed, carried):
+    validate(action)
+    person = world["residents"][actor]
+    op = action["operation"]
+    if op == "create":
+        records = world.setdefault("commons", {})
+        key = f"C{len(records) + 1}"
+        record = {"owner": actor, "author": actor, "site": person["site"], "name": action["name"],
+                  "text": action["text"], "rights": {}, "food": 0}
+    else:
+        key = action["id"]
+        records = world.get("commons", {})
+        _require(key in records, "missing_record")
+        _require(key not in changed, "record_busy")
+        record = records[key]
+        _require(record["site"] == person["site"], "wrong_site")
+        rights = record["rights"]
+        _require(actor == record["owner"] or op == "deposit" or op in rights.get(actor, ()), "not_authorized")
+        if op == "write":
+            record.update(author=actor, text=action["text"])
+        elif op in ("grant", "revoke", "transfer"):
+            target = action["resident"]
+            _require(target != actor and target in active_ids(world), "invalid_resident")
+            if op == "transfer":
+                record["owner"] = target
+                rights.pop(target, None)
+            elif op == "grant":
+                _require(action["right"] not in rights.get(target, ()), "already_granted")
+                rights.setdefault(target, []).append(action["right"])
+            else:
+                _require(action["right"] in rights.get(target, ()), "missing_grant")
+                rights[target].remove(action["right"])
+                if not rights[target]:
+                    del rights[target]
+        elif op == "deposit":
+            qty = action["qty"]
+            _require(_can_withdraw(record), "reserve_closed")
+            _require(min(carried[actor], person["food"]) >= qty, "insufficient_food")
+            _require(record["food"] + qty <= 12, "reserve_full")
+            person["food"] -= qty
+            carried[actor] -= qty
+            record["food"] += qty
+        else:
+            qty = action["qty"]
+            _require(record["food"] >= qty, "insufficient_stock")
+            _require(person["food"] + qty <= 12, "bag_full")
+            record["food"] -= qty
+            person["food"] += qty
+    changed.add(key)
+    records.pop(key, None)
+    records[key] = record
+    return {k: v for k, v in action.items() if k != "type"} | {"id": key, "food": record["food"]}

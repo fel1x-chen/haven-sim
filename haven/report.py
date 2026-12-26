@@ -23,6 +23,8 @@ def _dataset(history, metadata):
         }
         rounds.append(record)
     meta = {k: metadata[k] for k in ("mode", "seed", "model", "population")}
+    if "local" in metadata:
+        meta["local"] = {k: metadata["local"][k] for k in ("model", "residents")}
     for key in ("long_memory", "relationships", "extensions", "hunger_feedback", "autonomy", "thinking"):
         if key in metadata:
             meta[key] = metadata[key]
