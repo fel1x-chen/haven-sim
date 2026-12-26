@@ -48,7 +48,9 @@ class DecisionTests(unittest.TestCase):
         self.respond(self.idea | {"action": {"type": "harvest"}})
         with self.assertRaisesRegex(DecisionError, "action.type"):
             decide(self.view | {"memory": [{"action": "harvest"}]})
-        self.send.assert_called_once()
+        self.assertEqual(self.send.call_count, 2)
+        payload = json.loads(json.loads(self.send.call_args.args[0].data)["messages"][1]["content"])
+        self.assertIn("action.type", payload["correction"]["error"])
         action = {"type": "use", "device": "A", "operation": "harvest"}
         intent = self.idea | {"plan": [{"site": "A", "action": action}]}
         self.respond(intent)
@@ -71,6 +73,14 @@ class DecisionTests(unittest.TestCase):
         self.respond(self.idea, reason="length")
         with self.assertRaisesRegex(DecisionError, "finish_reason"):
             decide(self.view)
+
+    def test_corrected_decision_counts_both_responses(self):
+        malformed = self.idea | {"need": {"tool": "unstructured"}}
+        fixed = self.idea | {"need": "工具需求"}
+        with patch("haven.brains.request_json", side_effect=[(malformed, self.usage), (fixed, self.usage)]):
+            intent, usage = decide(self.view)
+        self.assertEqual(intent, fixed)
+        self.assertEqual(usage, {"calls": 2, "prompt_tokens": 1642, "completion_tokens": 240})
 
     def test_errors_do_not_include_credentials_or_body(self):
         self.send.return_value.__enter__.return_value.read.return_value = b"mock-value"

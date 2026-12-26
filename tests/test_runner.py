@@ -16,6 +16,7 @@ USAGE = {"prompt_tokens": 50, "completion_tokens": 10}
 @patch("haven.runner.brains.decide")
 class RunnerTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("haven.runner.daily.build", return_value=({}, {})))
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "run.db"

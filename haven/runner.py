@@ -3,7 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from random import Random
 
-from . import brains, engine
+from . import brains, daily, developer, engine, extensions
 from .archive import Archive
 from .population import active_ids
 
@@ -99,16 +99,38 @@ def _next_plans(world, intents, events):
     return plans
 
 
-def execute(archive: Archive, rounds: int, workers: int = 4, progress=None) -> None:
+def _end_day(archive, world, frame, mode, policy):
+    if policy != "off":
+        ref = next((ref for ref, p in world.get("projects", {}).items() if p["stage"] == "pending"), None)
+        if ref:
+            try:
+                developer.develop(world, ref, auto=policy == "auto")
+            except brains.DecisionError as exc:
+                extensions.transition(world, ref, "invalid", str(exc))
+            frame["events"].extend(extensions.take_updates(world))
+    frames = [f for f in archive.previous_two() if f["day"] == frame["day"]] + [frame]
+    frame["daily"], usage = daily.build(frames, use_model=mode == "deepseek")
+    if usage:
+        frame["daily_usage"] = usage
+
+
+def execute(archive: Archive, rounds: int, workers: int = 4, progress=None, *, policy=None) -> None:
     world, metadata = archive.load()
     if metadata["mode"] not in ("baseline", "deepseek"):
         raise ValueError("Expected baseline or deepseek mode.")
+    policy = policy or metadata.get("extensions", "off")
+    if metadata["mode"] == "baseline" and policy != "off":
+        raise ValueError("离线基准不能启用模型开发。")
     for _ in range(rounds):
         if not any(person["alive"] for person in world["residents"].values()):
             break
+        if world["slot"] == "am":
+            extensions.publish(world)
         intents = _decisions(archive, world, metadata, workers)
         frame = engine.resolve(world, intents, metadata["seed"])
         world["plans"] = _next_plans(world, intents, frame["events"])
+        if frame["slot"] == "night":
+            _end_day(archive, world, frame, metadata["mode"], policy)
         archive.finish(world, frame)
         if progress is not None:
             progress(frame)

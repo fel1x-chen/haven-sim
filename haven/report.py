@@ -12,6 +12,8 @@ def render(history: list[dict], metadata: dict) -> str:
     rounds = []
     for frame in history:
         record = {k: frame[k] for k in ("day", "slot", "stock", "population", "lines", "events")}
+        if "daily" in frame:
+            record["daily"] = frame["daily"]
         record["residents"] = {
             key: {k: person[k] for k in ("name", "age", "site", "alive", "food", "energy", "goal")}
             for key, person in frame["residents"].items()

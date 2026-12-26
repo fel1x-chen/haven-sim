@@ -2,6 +2,8 @@
 
 from collections import Counter
 
+from . import extensions
+
 
 def farms(world: dict) -> list[str]:
     return [site for site in "ABCDE" if site in world["stores"]]
@@ -84,6 +86,8 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
     staffed = False
     transfers = []
     harvests = []
+    tools = extensions.live(world)
+    touched = set()
 
     for actor in order:
         person = people[actor]
@@ -105,7 +109,9 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         person["site"] = event["site"] = site
         if kind == "wait":
             continue
-        if kind in ("take", "put", "give"):
+        if kind == "invoke":
+            event["reason"] = extensions.invoke(tools, action, event, intents.keys(), world["day"], touched)
+        elif kind in ("take", "put", "give"):
             transfers.append(event)
         elif kind == "rest":
             if slot != "night":

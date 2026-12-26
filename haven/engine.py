@@ -3,6 +3,7 @@
 from copy import deepcopy
 from random import Random
 
+from . import extensions
 from .population import active_ids, end_day
 from .settlement import farms, settle
 
@@ -16,7 +17,7 @@ def observation(world: dict, actor: str) -> dict:
     person = people[actor]
     location = person["site"]
     keys = ("name", "age", "site", "food", "energy", "days_hungry", "goal", "co_parent")
-    return {
+    view = {
         "day": world["day"], "slot": world["slot"],
         "self": {"id": actor, **{k: person[k] for k in keys}},
         "nearby": {rid: p["name"] for rid, p in people.items()
@@ -27,6 +28,10 @@ def observation(world: dict, actor: str) -> dict:
         "farms": farms(world), "beds": world["beds"],
         "memory": deepcopy(person.get("memory", [])),
     }
+    tools = extensions.catalogue(world, actor)
+    if tools:
+        view["tools"] = tools
+    return view
 
 
 def _message(msg, actor, site, present, active, messages):
@@ -49,7 +54,7 @@ def _message(msg, actor, site, present, active, messages):
         stance = msg.get("stance")
         if stance not in ("support", "oppose", "withdraw"):
             raise ValueError("invalid_stance")
-        event.update(ref=ref, stance=stance)
+        event.update(ref=ref, stance=stance, public=parent is None)
         return event, parent
 
     if kind != "say" or not event["text"].strip():
@@ -87,7 +92,7 @@ def _remember(world, active, events, present):
             personal[actor].append(record)
         if kind == "action" and event["ok"] and event["action"] != "wait":
             # Witnesses see the transaction, not an actor's plan or private references.
-            observed = {k: v for k, v in record.items() if k not in ("intent", "ref", "need")}
+            observed = {k: v for k, v in record.items() if k not in ("intent", "ref", "need", "duplicate_of")}
             for rid in present[event["site"]]:
                 if rid != actor:
                     bucket = personal if event["details"].get("to") == rid else shared
@@ -121,6 +126,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     active = set(order)
     if active != intents.keys():
         raise ValueError("Expected one intent per active resident")
+    updates = extensions.take_updates(world)
     Random(f"{seed}:{day}:{slot}").shuffle(order)
     before = stock(world)
     actions = settle(world, intents, order)
@@ -172,6 +178,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     for i, event in enumerate(events, first_id):
         event["id"] = f"E{i}"
     world["next_event_id"] = first_id + len(events)
+    extensions.collect(world, events)
     harvested = sum(e["details"]["qty"] for e in events if e.get("action") == "harvest" and e["ok"])
     consumed = sum(e["ate"] for e in events if e["kind"] == "night")
     consumed += sum(e["qty"] for e in events if e["kind"] == "care")
@@ -184,7 +191,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     return {
         "day": day, "slot": slot, "stock": after, "order": order,
         "population": sum(r["alive"] for r in people.values()),
-        "events": deepcopy(events), "lines": world["lines"].copy(),
+        "events": updates + deepcopy(events), "lines": world["lines"].copy(),
         "residents": {rid: {k: p[k] for k in ("name", "age", "site", "food", "energy", "goal", "alive")}
                       for rid, p in people.items()},
     }

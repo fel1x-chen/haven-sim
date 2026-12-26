@@ -32,21 +32,45 @@ class Archive:
                 );
                 CREATE TABLE frames (turn INTEGER PRIMARY KEY, frame TEXT NOT NULL);
             """)
+        else:
+            self.snapshot, = self.db.execute("SELECT world FROM state").fetchone()
 
     def initialize(self, world: dict, metadata: dict):
+        encoded = _encode(world)
         with self.db:
-            self.db.execute("INSERT INTO state VALUES (1, 1, ?, ?)", (_encode(world), _encode(metadata)))
+            self.db.execute("INSERT INTO state VALUES (1, 1, ?, ?)", (encoded, _encode(metadata)))
+        self.snapshot = encoded
 
     def load(self) -> tuple[dict, dict]:
         world, metadata = self.db.execute("SELECT world, metadata FROM state").fetchone()
+        self.snapshot = world
         return json.loads(world), json.loads(metadata)
+
+    def save_changes(self, world):
+        """Operator decisions must never replace a running or changed checkpoint."""
+        encoded = _encode(world)
+        with self.db:
+            result = self.db.execute("""
+                UPDATE state SET world = ? WHERE world = ?
+                AND NOT EXISTS (SELECT 1 FROM decisions WHERE turn = state.turn)
+            """, (encoded, self.snapshot))
+            if result.rowcount != 1:
+                raise ValueError("存档已变化或有一轮未完成，请完成结算后再操作。")
+        self.snapshot = encoded
+
+    def previous_two(self):
+        rows = self.db.execute("SELECT frame FROM frames ORDER BY turn DESC LIMIT 2")
+        return [json.loads(frame) for frame, in rows][::-1]
 
     def record(self, actor: str, intent: dict, usage: dict):
         with self.db:
-            self.db.execute("""
-                INSERT INTO decisions VALUES ((SELECT turn FROM state), ?, ?, ?, ?, ?)
-            """, (actor, _encode(intent), int(bool(usage)),
-                  usage["prompt_tokens"] if usage else 0, usage["completion_tokens"] if usage else 0))
+            result = self.db.execute("""
+                INSERT INTO decisions SELECT turn, ?, ?, ?, ?, ? FROM state WHERE world = ?
+            """, (actor, _encode(intent), usage.get("calls", 1) if usage else 0,
+                  usage["prompt_tokens"] if usage else 0, usage["completion_tokens"] if usage else 0,
+                  self.snapshot))
+            if result.rowcount != 1:
+                raise ValueError("决策期间存档已更新，请用 resume 重新读取。")
 
     def pending(self) -> dict:
         rows = self.db.execute("SELECT actor, intent FROM decisions WHERE turn = (SELECT turn FROM state)")
@@ -54,9 +78,14 @@ class Archive:
 
     def finish(self, world: dict, frame: dict):
         # Advancing the turn retires pending decisions without erasing the audit trail.
+        encoded = _encode(world)
         with self.db:
             self.db.execute("INSERT INTO frames VALUES ((SELECT turn FROM state), ?)", (_encode(frame),))
-            self.db.execute("UPDATE state SET world = ?, turn = turn + 1", (_encode(world),))
+            result = self.db.execute("UPDATE state SET world = ?, turn = turn + 1 WHERE world = ?",
+                                     (encoded, self.snapshot))
+            if result.rowcount != 1:
+                raise ValueError("结算期间存档已更新，请用 resume 重新读取。")
+        self.snapshot = encoded
 
     def history(self) -> list[dict]:
         return [json.loads(frame) for frame, in self.db.execute("SELECT frame FROM frames ORDER BY turn")]

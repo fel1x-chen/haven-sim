@@ -63,3 +63,20 @@ class ArchiveTests(unittest.TestCase):
         self.assertFalse(db.history())
         self.assertEqual(db.load()[0], {"day": 1})
         self.assertEqual(db.pending(), {"R001": {"site": "A"}})
+
+    def test_review_cannot_be_lost_to_in_flight_decisions(self):
+        runner = self.open_archive(create=True)
+        runner.initialize({"day": 1}, {})
+        operator = self.open_archive()
+        world, _ = operator.load()
+        world["review"] = "approved"
+        operator.save_changes(world)
+        with self.assertRaises(ValueError):
+            runner.record("R001", {}, {})
+        with self.assertRaises(ValueError):
+            runner.finish({"day": 2}, {})
+        self.assertEqual(runner.history(), [])
+        self.assertEqual(runner.load()[0], world)
+        runner.record("R001", {}, {})
+        with self.assertRaises(ValueError):
+            operator.save_changes({"day": 1})

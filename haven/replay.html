@@ -27,6 +27,29 @@ select{background:var(--paper)}
 #day{color:var(--teal);font-size:18px;font-weight:600;border:none;padding-left:0}
 .time{gap:6px}
 .time button{font:24px/1 var(--serif);min-width:38px}
+#daily{--sheet:#f8f3e6;--rule:#d3cbb7;background:var(--sheet);padding:0 clamp(12px,2.4vw,30px);margin-bottom:24px;border-block:2px solid var(--ink)}
+.mast{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:14px 0}
+.mast svg{width:128px;color:var(--ink)}
+.mast h2{font:bold 36px/1.2 var(--serif);letter-spacing:.21em;text-indent:.21em;text-align:center}
+.mast small{display:block;font:11px/1.6 Georgia,serif;letter-spacing:.32em;color:var(--ink)}
+.mast .row{justify-content:flex-end}
+.mast select,.mast button{background:transparent;border:none;border-radius:0;min-height:32px;padding:2px;font-size:13px}
+.mast select{border-bottom:1px solid var(--ink)}
+#edition{border-top:4px double var(--ink);text-align:center}
+#headline{font:bold clamp(24px,2.5vw,34px)/1.35 var(--serif);margin:16px 0 8px;text-wrap:balance}
+#digest{font-size:14px;margin-bottom:16px;color:var(--muted)}
+#stories{display:flex;flex-wrap:wrap;gap:1px;background:var(--rule);margin-inline:-1%}
+#stories section{flex:1 1 29%;padding:15px 1.8%;background:var(--sheet);border-top:1px solid var(--rule);text-align:left}
+#stories section:nth-last-child(n+4){flex-basis:45%}
+#stories h4{font:bold 19px/1.45 var(--serif);margin:0 0 6px}
+#stories p{font:16px/1.75 var(--serif);text-align:justify}
+#stories .byline{margin-top:8px;gap:4px 10px}
+#stories section:only-child,#stories section:only-child p{text-align:center}
+#stories section:only-child .byline{justify-content:center}
+#stories button{font:14px Georgia,serif;min-height:26px;padding:0 2px;color:var(--rust);border:none;border-radius:0;border-bottom:1px solid}
+#stories button[aria-pressed=true]{background:var(--rust);color:white}
+.fact{margin-top:6px;padding:6px 10px;border-left:2px solid var(--rust);font-size:13px;background:#eee8d8}
+#badge{color:var(--rust);font-size:12px}
 .stats{margin:0 0 30px;gap:0;padding:20px 0;background:#e8efe9;border-block:1px solid #cedcd1}
 .stats div{flex:1;display:grid;row-gap:4px;padding-left:2.5%;border-left:1px solid #cad7cc}
 .stats div:first-child{border:0}
@@ -38,6 +61,13 @@ aside section{border-top:1px solid var(--ink);padding:15px 0 24px}
 aside .row{margin-bottom:14px}
 #profile{font-size:14px;line-height:1.85}
 #profile p{margin-top:4px}
+.trace{border:0;min-height:24px;padding:0;color:var(--teal);font-size:13px;font-weight:600}
+#extensions button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:10px;text-align:left}
+#extensions small{white-space:nowrap}
+#latest button+button{margin-top:8px}
+#allChanges{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);border-radius:0}
+#scope{background:var(--wash);padding:10px 12px;font-size:13px}
+#scope select{flex:1;min-width:0}
 #farms{display:grid;grid-template-columns:auto auto minmax(10px,1fr) auto;gap:12px;align-items:center;font-size:14px}
 .power{color:var(--teal);font-size:12px}
 .down{color:var(--rust)}
@@ -64,10 +94,16 @@ summary{cursor:pointer}
 #more{margin-top:16px;width:100%}
 footer{margin-top:32px;border-top:1px solid var(--line);padding:16px 0 32px}
 @media(max-width:850px){
-  main{grid-template-columns:1fr;gap:12px}aside{order:0;display:grid;grid-template-columns:1fr 1fr;gap:0 24px}#person{grid-column:1/-1}
+  main{grid-template-columns:minmax(0,1fr);gap:12px}aside{order:0;display:grid;grid-template-columns:1fr 1fr;gap:0 24px}#person{grid-column:1/-1}
   .stats{margin-bottom:20px}
+  #stories section{flex-basis:44%}
 }
 @media(max-width:600px){
+  .mast{grid-template-columns:auto 1fr;gap:4px}
+  .mast svg{display:none}.mast h2{font-size:23px}
+  .mast small{font-size:8px;letter-spacing:.23em}
+  .mast .row{gap:4px 8px}.mast select,.mast button{font-size:12px}
+  #stories section,#stories section:nth-last-child(n+4){flex-basis:100%}
   header{flex-wrap:wrap;gap:8px;padding:16px 0}header svg{width:36px}h1{font-size:34px}
   .source{width:100%;display:flex;gap:12px;text-align:left;flex-wrap:wrap;align-items:center;font-size:13px}
   .stats{display:grid;grid-template-columns:repeat(3,1fr);row-gap:18px}.stats div{padding-left:12px}.stats div:nth-child(4){border:0}
@@ -94,10 +130,35 @@ footer{margin-top:32px;border-top:1px solid var(--line);padding:16px 0 32px}
   </div>
   <select id="resident" aria-label="按当事人查看"></select>
 </nav>
+<section id="daily" aria-labelledby="masthead" hidden>
+  <div class="mast">
+    <svg viewBox="0 0 144 56" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+      <circle cx="93" cy="20" r="12" fill="#ac4b30" stroke="none"/>
+      <path d="M3 37h138M8 34l21-14 6 3 16-14 6 6 5-2 24 20 8-5 12 5 13-9 14 10M23 34l28-25-12 24 18-18-6 18 11-20M62 17l6 16m-5-10 10 10m-38-9-7 9m91-9-4 10"/>
+      <path d="M14 41h48m5 0h8m5 0h13m6 0h31M29 45h44m7 0h20m6 0h11M42 49h22m7 0h17m8 0h9M54 53h26"/>
+    </svg>
+    <h2 id="masthead">世界日报<small>THE HAVEN DAILY</small></h2>
+    <div class="row">
+      <span id="badge"></span>
+      <select id="issue" aria-label="选择已出刊的日报"></select>
+      <button id="fold" aria-controls="edition"></button>
+    </div>
+  </div>
+  <div id="edition">
+    <h3 id="headline"></h3>
+    <p id="digest"></p>
+    <div id="stories"></div>
+  </div>
+</section>
 <div id="stats" class="stats"></div>
 <main>
   <aside>
     <section id="person" hidden><h2 id="who"></h2><div id="profile"></div></section>
+    <section id="extensions" hidden>
+      <div class="row"><h2>能力演化</h2><small>截至本轮</small></div>
+      <div id="latest"></div>
+      <button class="trace" id="allChanges"></button>
+    </section>
     <section>
       <div class="row"><h2>农场供电与收成</h2><small>当日 · 份</small></div>
       <div id="farms"></div>
@@ -110,10 +171,14 @@ footer{margin-top:32px;border-top:1px solid var(--line);padding:16px 0 32px}
   </aside>
   <section>
     <div class="row">
-      <h2>当日记录 <small id="count" aria-live="polite"></small></h2>
+      <h2><span id="heading">当日记录</span> <small id="count" aria-live="polite"></small></h2>
       <input type="search" id="filter" placeholder="搜索发言、居民或事件编号" aria-label="搜索记录">
     </div>
     <div class="tabs" id="tabs" role="group" aria-label="事件类型"></div>
+    <div id="scope" hidden><div class="row">
+      <label for="request">从首日到本轮</label>
+      <select id="request"></select>
+    </div></div>
     <div id="entries"></div>
     <button id="more" hidden>显示更多</button>
   </section>
@@ -136,20 +201,34 @@ const reasons={
   wrong_site:'未到达交接地点',carry_limit:'超过搬运上限',insufficient_stock:'余粮不足',inactive:'无法行动',
   unknown_site:'地点不存在',wrong_slot:'时段不符',invalid_bed:'床位无效',bed_taken:'床位已被占用',
   exhausted:'体力不足',wrong_device:'设备与地点不符',invalid_lines:'线路组合无效',switch_taken:'当班操作位已有人',
-  farm_full:'早班已满',unknown_action:'动作未定义',unknown_operation:'操作未定义',
+  farm_full:'早班已满',unknown_action:'动作未定义',unknown_operation:'操作未定义',unknown_extension:'能力未启用',
+  record_busy:'本轮已有其他人更新该记录',invalid_arguments:'参数组合无效',invalid_argument:'参数值无效',
+  invalid_resident:'居民编号无效',record_exists:'记录已存在',missing_record:'记录不存在',
+  wrong_state:'记录状态不符',not_authorized:'没有操作权限',guard_failed:'未满足执行条件',
+  missing_field:'缺少字段',integer_required:'需要整数',integer_out_of_range:'整数超出范围',
   invalid_text:'消息正文格式无效',invalid_message:'消息格式无效',invalid_stance:'表态类型无效',
   unknown_channel:'发送渠道不存在',unavailable_message:'引用的消息不存在或不可见',wider_audience:'回复超出原消息的可见范围'
 };
 const channels={board:'公告',direct:'私信',local:'现场'};
 const stances={support:'支持',oppose:'反对',withdraw:'撤回'};
+const stages={proposed:'待审核',approved:'已批准',released:'已发布',rejected:'已驳回',skipped:'已跳过',invalid:'验证失败',disabled:'已停用'};
 const references=new Map();
 const replies=new Map();
 const days=new Map();
+const issues=[];
+const evolution=[];
+const sources=new Map();
 for(const [index,frame] of rounds.entries()){
+  if(frame.slot==='night'&&frame.daily) issues.push(index);
   if(!days.has(frame.day)) days.set(frame.day,[]);
   days.get(frame.day).push(index);
   for(const ev of frame.events){
-    references.set(ev.id,{ev,index});
+    if(ev.kind==='extension'&&ev.stage==='released') sources.set(ev.name,ev.ref);
+    const source=ev.kind==='extension'?ev.ref:ev.action==='invoke'?sources.get(ev.details.name):null;
+    references.set(ev.id,{ev,index,source});
+    if(ev.need||ev.kind==='extension'||ev.action==='invoke'){
+      evolution.push({...ev,index,day:frame.day,slot:frame.slot,source});
+    }
     const ref=ev.ref||ev.reply_to;
     if(ref){
       if(!replies.has(ref)) replies.set(ref,[]);
@@ -168,7 +247,7 @@ $('mode').textContent=meta.mode==='deepseek'?'DeepSeek · '+meta.model:
   meta.mode==='rotation'?'Power Rotation · 脚本对照':'Baseline · 规则对照';
 $('seed').textContent='初始 '+meta.population+' 人　随机种子 '+meta.seed;
 for(const d of days.keys()) $('day').add(new Option('第 '+d+' 天',d));
-let cursor=rounds.length-1, tab='全部', limit=40, events=[];
+let cursor=rounds.length-1, tab='全部', limit=40, events=[], changes=[];
 const person=()=>rounds[cursor].residents[$('resident').value];
 const nameOf=id=>rounds[cursor].residents[id]?.name||id;
 const recipient=e=>e.details?.to||e.to;
@@ -179,14 +258,56 @@ const filters={
   '物资':e=>['harvest','take','put','give'].includes(e.action),
   '供电':e=>e.action==='route',
   '需求':e=>Boolean(e.need),
+  '扩展':e=>!$('request').value||[e.id,e.source,e.duplicate_of].includes($('request').value),
   '未完成':e=>e.ok===false,
   '人口':e=>['birth','death','care'].includes(e.kind)
 };
 for(const label of Object.keys(filters)){
-  add($('tabs'),'button',label).onclick=()=>{tab=label;drawFeed()};
+  add($('tabs'),'button',label).onclick=()=>{tab=label;$('request').value='';drawFeed()};
+}
+function follow(id){
+  tab='扩展';
+  $('request').value=id;
+  $('resident').value=$('filter').value='';
+  drawPerson();drawFeed();
+  $('heading').scrollIntoView({block:'nearest'});
+}
+function drawExtensions(){
+  changes=evolution.filter(e=>e.index<=cursor);
+  const requests=new Map();
+  for(const e of changes){
+    if(e.need&&!e.duplicate_of) requests.set(e.id,{id:e.id,label:e.need,stage:'待处理',uses:0});
+    const item=requests.get(e.source);
+    if(!item) continue;
+    if(e.kind==='extension'){
+      item.stage=stages[e.stage];
+      if(e.name) item.label=e.name;
+    }else if(e.ok) item.uses++;
+  }
+  const current=$('request').value;
+  $('request').replaceChildren(new Option('所有需求与扩展',''));
+  $('latest').replaceChildren();
+  $('extensions').hidden=!requests.size;
+  const items=[...requests.values()].reverse();
+  items.sort((a,b)=>Number(b.stage==='已发布')-Number(a.stage==='已发布')||b.uses-a.uses);
+  for(const item of items){
+    const label=item.label.length>32?item.label.slice(0,32)+'…':item.label;
+    $('request').add(new Option(item.id+' · '+label+' · '+item.stage,item.id));
+    if($('latest').childElementCount<3){
+      const row=add($('latest'),'button','','trace');
+      add(row,'span',label);
+      add(row,'small',item.stage+(item.uses?' · 使用 '+item.uses+' 次':''));
+      row.onclick=()=>follow(item.id);
+    }
+  }
+  if(requests.has(current)) $('request').value=current;
+  $('allChanges').textContent='查看全部历程 · '+requests.size+' 项需求 →';
+  $('allChanges').onclick=()=>follow('');
 }
 function describe(e){
   const d=e.details||{};
+  if(e.kind==='extension') return [e.name,e.version&&'v'+e.version,stages[e.stage],e.text].filter(Boolean).join(' · ');
+  if(e.action==='invoke') return [d.name,d.version&&'v'+d.version,d.operation,e.ok?'使用成功':reasons[e.reason]||e.reason].filter(Boolean).join(' · ');
   if(e.kind==='night') return (e.ate?'已进食':'缺餐')+' · '+(e.bed?'获得床位':'营地过夜');
   if(e.kind==='rejected') return reasons[e.reason]||e.reason;
   if(e.kind==='respond') return (stances[e.stance]||e.stance)+' '+e.ref+'　'+(e.text||'');
@@ -200,11 +321,71 @@ function describe(e){
     default: return types[e.action]||e.action;
   }
 }
+function referenceText({ev,index}){
+  return ['第 '+rounds[index].day+' 天'+slots[rounds[index].slot],ev.id,nameOf(ev.actor),ev.need||describe(ev)].filter(Boolean).join(' · ');
+}
+function fold(closed){
+  $('edition').hidden=closed;
+  $('fold').setAttribute('aria-expanded',String(!closed));
+  $('fold').textContent=closed?'展开 ＋':'收起 −';
+}
+function readIssue(){
+  const index=Number($('issue').value);
+  const daily=rounds[index].daily;
+  $('headline').textContent=daily.headline;
+  $('badge').textContent=daily.warning?'规则版':'';
+  $('digest').textContent=daily.summary;
+  $('stories').replaceChildren();
+  for(const story of daily.stories){
+    const article=add($('stories'),'section','');
+    if(daily.stories.length>1||story.title!==daily.headline) add(article,'h4',story.title);
+    for(const paragraph of story.body.split('\n\n')) add(article,'p',paragraph);
+    const links=add(article,'div','','byline');
+    const fact=add(article,'div','','fact');
+    fact.hidden=true;
+    fact.setAttribute('aria-live','polite');
+    for(const id of story.refs){
+      const entry=references.get(id);
+      if(!entry||entry.index>index||rounds[entry.index].day!==rounds[index].day) continue;
+      const {ev}=entry;
+      if(ev.kind==='say'&&ev.channel!=='board') continue;
+      if(ev.kind==='respond'&&!ev.public) continue;
+      if(ev.kind==='extension'&&!['released','disabled'].includes(ev.stage)) continue;
+      if(!links.childElementCount) add(links,'small','查阅原始记录');
+      const button=add(links,'button',id);
+      button.setAttribute('aria-pressed','false');
+      button.onclick=()=>{
+        const frame=rounds[entry.index];
+        const current=links.querySelector('[aria-pressed=true]');
+        if(current) current.setAttribute('aria-pressed','false');
+        fact.hidden=current===button;
+        if(fact.hidden) return;
+        button.setAttribute('aria-pressed','true');
+        const site=ev.kind==='action'?locationName(ev.site):'';
+        const detail=ev.action==='invoke'?Object.entries(ev.details.args).map(([k,v])=>k+' = '+v).join('　'):'';
+        fact.textContent=['第 '+frame.day+' 天'+slots[frame.slot],nameOf(ev.actor),site,describe(ev),detail].filter(Boolean).join(' · ');
+      };
+    }
+  }
+}
+function drawDaily(){
+  const published=issues.filter(i=>i<=cursor).reverse();
+  $('daily').hidden=!published.length;
+  $('issue').replaceChildren();
+  if(!published.length){
+    $('headline').textContent=$('digest').textContent=$('badge').textContent='';
+    $('stories').replaceChildren();
+    return;
+  }
+  for(const i of published) $('issue').add(new Option('第 '+rounds[i].day+' 天 · 夜刊',i));
+  readIssue();
+  fold(published[0]!==cursor);
+}
 function renderEntry(e){
   const card=add($('entries'),'article','');
   const row=add(card,'div','','byline');
-  add(row,'small',slots[e.slot]);
-  const label={say:channels[e.channel],respond:'回应',rejected:'消息未送达',action:'行动',birth:'出生',death:'死亡',care:'照护',night:'夜间结算'}[e.kind];
+  add(row,'small',(tab==='扩展'?'第 '+e.day+' 天':'')+slots[e.slot]);
+  const label={say:channels[e.channel],respond:'回应',rejected:'消息未送达',action:e.action==='invoke'?'使用扩展':'行动',extension:'扩展',birth:'出生',death:'死亡',care:'照护',night:'夜间结算'}[e.kind];
   add(row,'span',label||e.kind,e.ok===false?'flag alert':'flag');
   if(e.actor){
     add(row,'button',nameOf(e.actor),'actor').onclick=()=>{
@@ -216,34 +397,40 @@ function renderEntry(e){
   add(row,'small',locationName(e.site)||'');
   add(row,'small',e.id);
   add(card,'p',describe(e),isSpeech(e)?'message':'');
-  const linked=references.get(e.ref||e.reply_to);
-  if(linked&&linked.index<=cursor){
-    const original=linked.ev;
-    add(card,'div','↳ 第 '+rounds[linked.index].day+' 天 · '+original.id+'　'+nameOf(original.actor)+'　'+describe(original),'indent');
+  if(e.action==='invoke'){
+    const {args,changes}=e.details;
+    const info=add(card,'details','');
+    add(info,'summary','查看参数与记录变化');
+    add(info,'p','参数　'+JSON.stringify(args||{}));
+    for(const [key,value] of Object.entries(changes||{})) add(info,'p',key+'　'+JSON.stringify(value));
   }
+  const linked=references.get(e.ref||e.reply_to);
+  if(linked&&linked.index<=cursor&&!(tab==='扩展'&&e.kind==='extension')) add(card,'div','↳ '+referenceText(linked),'indent');
   const related=replies.get(e.id)?.filter(item=>item.index<=cursor);
-  if(related?.length){
+  if(related?.length&&tab!=='扩展'){
     const group=add(card,'details','');
     add(group,'summary','截至本轮的关联记录 · '+related.length+' 条');
-    for(const {ev,index} of related){
-      const t=rounds[index];
-      add(group,'div','第 '+t.day+' 天'+slots[t.slot]+' · '+ev.id+'　'+nameOf(ev.actor)+'　'+describe(ev),'indent');
-    }
+    for(const item of related) add(group,'div',referenceText(item));
   }
   if(e.intent) add(card,'p','意图　'+e.intent,'sub');
-  if(e.need) add(card,'p','功能需求　'+e.need,'indent');
+  if(e.need) add(card,'p','功能需求　'+e.need+(e.duplicate_of?' · 已并入 '+e.duplicate_of:''),'indent');
+  const source=e.need?(e.duplicate_of||e.id):references.get(e.id).source;
+  if(source&&(tab!=='扩展'||!$('request').value)) add(card,'button','追踪需求 '+source+' →','trace').onclick=()=>follow(source);
 }
 function drawFeed(extend=false){
   if(!extend) limit=40;
   const id=$('resident').value;
   const query=$('filter').value.trim().toLowerCase();
-  const matches=events.filter(e=>(!id||e.actor===id||recipient(e)===id||e.provider===id||e.parents?.includes(id))&&filters[tab](e)&&
+  const history=tab==='扩展';
+  $('heading').textContent=history?'能力历程':'当日记录';
+  $('scope').hidden=!history;
+  const matches=(history?changes:events).filter(e=>(!id||e.actor===id||recipient(e)===id||e.provider===id||e.parents?.includes(id))&&filters[tab](e)&&
     (!query||[e.id,e.ref,e.reply_to,e.intent,e.need,e.reason,e.actor,nameOf(e.actor),locationName(e.site),describe(e)].join(' ').toLowerCase().includes(query)));
   for(const b of $('tabs').children) b.setAttribute('aria-pressed',String(b.textContent===tab));
   $('count').textContent=matches.length+' 条';
   $('entries').replaceChildren();
   for(const e of matches.slice(0,limit)) renderEntry(e);
-  if(!matches.length) add($('entries'),'article','当日截至所选时段没有匹配的记录。','sub');
+  if(!matches.length) add($('entries'),'article',(history?'截至本轮':'当日截至所选时段')+'没有匹配的记录。','sub');
   $('more').hidden=matches.length<=limit;
 }
 function drawPerson(){
@@ -319,13 +506,16 @@ function show(index){
     add(bar,'i','').style.width=(qty/24*100)+'%';
     add($('farms'),'span',qty);
   }
-  timeline();drawPerson();drawFeed();
+  drawDaily();timeline();drawExtensions();drawPerson();drawFeed();
 }
+$('issue').onchange=()=>{readIssue();fold(false)};
+$('fold').onclick=()=>fold(!$('edition').hidden);
 $('prev').onclick=()=>show(cursor-1);
 $('next').onclick=()=>show(cursor+1);
 $('day').onchange=()=>show(days.get(Number($('day').value)).at(-1));
 $('slot').onchange=()=>show(Number($('slot').value));
 $('resident').onchange=()=>{drawPerson();drawFeed()};
+$('request').onchange=()=>drawFeed();
 $('filter').oninput=()=>drawFeed();
 $('more').onclick=()=>{limit+=40;drawFeed(true)};
 show(cursor);
