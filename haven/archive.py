@@ -58,9 +58,14 @@ class Archive:
                 raise ValueError("存档已变化或有一轮未完成，请完成结算后再操作。")
         self.snapshot = encoded
 
-    def previous_two(self):
-        rows = self.db.execute("SELECT frame FROM frames ORDER BY turn DESC LIMIT 2")
-        return [json.loads(frame) for frame, in rows][::-1]
+    def today(self, day):
+        result = []
+        for frame, in self.db.execute("SELECT frame FROM frames ORDER BY turn DESC"):
+            row = json.loads(frame)
+            if row["day"] != day:
+                break
+            result.append(row)
+        return result[::-1]
 
     def record(self, actor: str, intent: dict, usage: dict):
         with self.db:
@@ -72,9 +77,13 @@ class Archive:
             if result.rowcount != 1:
                 raise ValueError("决策期间存档已更新，请用 resume 重新读取。")
 
-    def pending(self) -> dict:
+    def pending(self, *, with_inputs=False) -> dict:
         rows = self.db.execute("SELECT actor, intent FROM decisions WHERE turn = (SELECT turn FROM state)")
-        return {actor: json.loads(intent) for actor, intent in rows}
+        intents = {actor: json.loads(intent) for actor, intent in rows}
+        if not with_inputs:
+            for intent in intents.values():
+                intent.pop("_input", None)
+        return intents
 
     def finish(self, world: dict, frame: dict):
         # Advancing the turn retires pending decisions without erasing the audit trail.

@@ -3,13 +3,16 @@
 from copy import deepcopy
 from random import Random
 
-from . import extensions
+from . import agreements, extensions, mind, objects, timing
 from .population import active_ids, end_day
-from .settlement import farms, settle
+from .settlement import farms, settle, sites
 
 
 def stock(world: dict) -> int:
-    return sum(world["stores"].values()) + sum(p["food"] for p in world["residents"].values())
+    return (sum(world["stores"].values()) + sum(p["food"] for p in world["residents"].values())
+            + sum(o["food"] for o in world.get("objects", {}).values())
+            + sum(r["reserve"] for p in world.get("projects", {}).values()
+                  if "source" in p.get("spec", {}) for r in p.get("records", {}).values()))
 
 
 def observation(world: dict, actor: str) -> dict:
@@ -18,24 +21,44 @@ def observation(world: dict, actor: str) -> dict:
     location = person["site"]
     keys = ("name", "age", "site", "food", "energy", "days_hungry", "goal", "co_parent")
     view = {
-        "day": world["day"], "slot": world["slot"],
+        "day": world["day"], "slot": world["slot"], "hour": timing.hour(world),
         "self": {"id": actor, **{k: person[k] for k in keys}},
         "nearby": {rid: p["name"] for rid, p in people.items()
                    if rid != actor and p["alive"] and p["site"] == location},
         "stores": {box: qty for box, qty in world["stores"].items()
                    if world["store_sites"].get(box, box) == location},
-        "lines": world["lines"].copy(), "capacity": world["capacity"],
-        "farms": farms(world), "beds": world["beds"],
+        "lines": [] if world["slot"] == "am" else world["lines"].copy(), "capacity": world["capacity"],
+        "farms": farms(world), "beds": world["beds"], "sites": sorted(sites(world)),
         "memory": deepcopy(person.get("memory", [])),
     }
     tools = extensions.catalogue(world, actor)
     if tools:
         view["tools"] = tools
+    requests = [{"ref": ref, "need": p["need"], "stage": p["stage"], "note": p.get("note", "")}
+                for ref, p in world.get("projects", {}).items()
+                if actor in p["requesters"] and p["stage"] != "released"]
+    if requests:
+        view["requests"] = requests[-3:]
+    if "materials" in world:
+        view.update(deepcopy(objects.visible(world, actor)))
+    if actor in world.get("alarms", {}):
+        view["wake"] = world["alarms"][actor].copy()
+    view["self"]["outlook"] = person.get("outlook", person["goal"])
+    view.update(mind.recall(world, actor, view["nearby"]))
+    if not person["food"]:
+        actions = [e for e in view["memory"] if e["kind"] == "action" and e["actor"] == actor]
+        view["outcome"] = {
+            "recent_actions": [{k: e[k] for k in ("id", "action", "ok")} for e in actions[-3:]],
+            "food": person["food"], "days_hungry": person["days_hungry"],
+        }
+        if world["demography"] == "natural":
+            view["outcome"]["hunger_limit"] = world["population_rules"]["hunger_limit"]
     return view
 
 
-def _message(msg, actor, site, present, active, messages):
+def _message(msg, actor, site, present, active, world):
     """A reply can reach at most the original audience. None means public."""
+    messages = world["messages"]
     kind = msg.get("type")
     event = {"kind": kind, "actor": actor, "site": site, "text": msg.get("text", "")}
     if not isinstance(event["text"], str):
@@ -49,6 +72,13 @@ def _message(msg, actor, site, present, active, messages):
         parent = original["audience"]
         if parent is not None and actor not in parent:
             raise ValueError("unavailable_message")
+
+    if "promise" in msg:
+        promise = msg["promise"]
+        if (promise["site"] not in sites(world)
+                or agreements.when(promise) <= (world["day"], timing.hour(world))):
+            raise ValueError("invalid_promise")
+        event["promise"] = promise
 
     if kind == "respond":
         stance = msg.get("stance")
@@ -79,6 +109,11 @@ def _message(msg, actor, site, present, active, messages):
         event["reply_to"] = ref
     if "suggested" in msg:
         event["suggested"] = msg["suggested"]
+    if "delegate" in msg:
+        other = msg["delegate"]
+        if other not in active or other == actor or (audience is not None and other not in audience):
+            raise ValueError("invalid_recipient")
+        event["delegate"] = other
     return event, audience
 
 
@@ -87,7 +122,8 @@ def _remember(world, active, events, present):
     shared = {rid: [] for rid in active}
     for event in events:
         kind, actor = event["kind"], event["actor"]
-        record = {"day": world["day"], "slot": world["slot"], **event}
+        record = {"day": world["day"], "slot": world["slot"], "hour": timing.hour(world), **event}
+        record.pop("can_give", None)
         if actor in personal:
             personal[actor].append(record)
         if kind == "action" and event["ok"] and event["action"] != "wait":
@@ -100,6 +136,7 @@ def _remember(world, active, events, present):
         elif kind in ("say", "respond"):
             audience = world["messages"][event["id"]]["audience"]
             observed = {k: v for k, v in record.items() if k != "site"}
+            observed["speaker"] = world["residents"][actor]["name"]
             for rid in active if audience is None else audience:
                 if rid != actor and rid in personal:
                     bucket = personal if audience is not None and len(audience) == 2 else shared
@@ -114,28 +151,38 @@ def _remember(world, active, events, present):
 
     for rid in active:
         person = world["residents"][rid]
-        recent = shared[rid][-4:] + personal[rid]
-        person["memory"] = (person.get("memory", []) + recent)[-12:]
+        mind.perceive(person, rid, shared[rid][-4:] + personal[rid])
 
 
 def resolve(world: dict, intents: dict, seed: int) -> dict:
     """Mutate the world by one round and return an independent observer snapshot."""
-    day, slot = world["day"], world["slot"]
+    day, slot, hour = world["day"], world["slot"], timing.hour(world)
     people = world["residents"]
     order = sorted(active_ids(world))
     active = set(order)
-    if active != intents.keys():
-        raise ValueError("Expected one intent per active resident")
+    due = set(timing.due(world))
+    if due != intents.keys():
+        raise ValueError("Expected one intent per resident due to decide")
+    decisions = intents
+    views = {rid: observation(world, rid) for rid, intent in decisions.items() if "reflection" in intent}
+    intents = {**decisions, **{rid: {"site": people[rid]["site"], "action": {"type": "wait"}}
+                              for rid in active - due}}
     updates = extensions.take_updates(world)
-    Random(f"{seed}:{day}:{slot}").shuffle(order)
+    moment = slot if slot != "event" else str(hour)
+    Random(f"{seed}:{day}:{moment}").shuffle(order)
     before = stock(world)
+    matter = objects.matter(world)
     actions = settle(world, intents, order)
-    events = actions[:len(order)]
+    events = [e for e in actions[:len(order)] if e["actor"] in due]
     present = {}
-    for event in events:
+    for event in actions[:len(order)]:
         actor = event["actor"]
         present.setdefault(event["site"], []).append(actor)
         intent = intents[actor]
+        if actor in decisions and actor not in world.get("plans", {}):
+            people[actor].pop("lookup", None)
+            if "lookup" in intent:
+                people[actor]["lookup"] = intent["lookup"]
         for key in ("intent", "ref", "need"):
             if isinstance(intent.get(key), str):
                 event[key] = intent[key]
@@ -157,7 +204,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         try:
             if not isinstance(msg, dict):
                 raise ValueError("invalid_message")
-            event, audience = _message(msg, actor, site, present, active, messages)
+            event, audience = _message(msg, actor, site, present, active, world)
         except ValueError as exc:
             events.append({"kind": "rejected", "actor": actor, "site": site,
                            "ok": False, "reason": str(exc), "text": str(exc)})
@@ -168,9 +215,13 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
                 positions.pop(actor, None)
             else:
                 positions[actor] = event["stance"]
-        published[f"E{first_id + len(events)}"] = {**event, "audience": audience}
+        published[f"E{first_id + len(events)}"] = {**event, "audience": audience, "day": day,
+                                                   "slot": slot, "hour": hour}
         events.append(event)
     messages.update(published)
+    for actor in order:
+        if "reflection" in intents[actor]:
+            events.append(mind.reflect(world, actor, intents[actor]["reflection"], views[actor]))
     events.extend(actions[len(order):])
     if slot == "night":
         events.extend(end_day(world, Random(f"{seed}:{day}:population")))
@@ -185,13 +236,21 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     after = stock(world)
     if before + harvested - consumed != after:
         raise RuntimeError("Food balance mismatch")
+    if objects.matter(world) != matter:
+        raise RuntimeError("Material balance mismatch")
     _remember(world, active, events, present)
-    world["slot"] = {"am": "pm", "pm": "night", "night": "am"}[slot]
-    world["day"] += int(slot == "night")
+    mind.remember(world, events)
+    outcomes = agreements.settle(world, events, decisions, day, hour)
+    timing.advance(world, decisions, events)
+    for e in events:
+        if e["kind"] in ("say", "respond"):
+            e["audience"] = messages[e["id"]]["audience"]
     return {
-        "day": day, "slot": slot, "stock": after, "order": order,
+        "day": day, "slot": slot, "hour": hour, "decisions": len(due), "stock": after, "order": order,
         "population": sum(r["alive"] for r in people.values()),
+        "commitments": outcomes,
         "events": updates + deepcopy(events), "lines": world["lines"].copy(),
-        "residents": {rid: {k: p[k] for k in ("name", "age", "site", "food", "energy", "goal", "alive")}
+        "residents": {rid: {k: p[k] for k in ("name", "age", "site", "food", "energy", "goal", "outlook", "alive")
+                            if k in p}
                       for rid, p in people.items()},
     }

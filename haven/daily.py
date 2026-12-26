@@ -71,10 +71,20 @@ def _digest(frames):
         excerpts = [v for k, v in row.items() if k not in ("owner", "state") and isinstance(v, str)
                     and len(v) > 1 and v not in end["residents"] and v != key]
         body = f"{actor} 在 {name} 中更新了公开记录「{_short(key)}」。"
-        if excerpts:
+        deposited = sum(max(0, e["details"].get("food", 0)) for e in actions)
+        withdrawn = sum(max(0, -e["details"].get("food", 0)) for e in actions)
+        if deposited or withdrawn:
+            body += f"今日通过该工具实际存入 {deposited} 份粮食，取出 {withdrawn} 份。"
+        if "result" in d:
+            body += f"工具返回“{_short(d['result'])}”"
+        elif excerpts:
             body += f"记录中写有“{_short(max(excerpts, key=len))}”"
         fact(f"{name} 有 {len(ids)} 条公开记录更新", body, actions)
 
+    made = [e for e in events if e.get("action") == "make" and e["ok"]]
+    if made:
+        items = "、".join(e["details"]["name"] for e in made[:3])
+        fact(f"居民制作了 {len(made)} 件物品", f"今日用现有材料制成的物品包括 {items}。", made)
     gifts = [e for e in events if e.get("action") == "give" and e["ok"]]
     if gifts:
         amount = sum(e["details"]["qty"] for e in gifts)

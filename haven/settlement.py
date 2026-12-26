@@ -2,7 +2,8 @@
 
 from collections import Counter
 
-from . import extensions
+from . import extensions, objects
+from .rules import RuleError
 
 
 def farms(world: dict) -> list[str]:
@@ -88,6 +89,9 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
     harvests = []
     tools = extensions.live(world)
     touched = set()
+    available = {site: parts.copy() for site, parts in world.get("materials", {}).items()}
+    locked = set()
+    jobs = []
 
     for actor in order:
         person = people[actor]
@@ -109,8 +113,8 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         person["site"] = event["site"] = site
         if kind == "wait":
             continue
-        if kind == "invoke":
-            event["reason"] = extensions.invoke(tools, action, event, intents.keys(), world["day"], touched)
+        if kind in ("invoke", "make", "handle"):
+            jobs.append(event)
         elif kind in ("take", "put", "give"):
             transfers.append(event)
         elif kind == "rest":
@@ -159,6 +163,15 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         else:
             event["reason"] = "unknown_action"
 
+    # Observer-only alternatives after arrival, before stock changes or competition.
+    by_actor = {e["actor"]: e for e in events}
+    for target in order:
+        for giver in intents[target].get("receive_from", []):
+            if giver in by_actor and giver != target and people[giver]["site"] == people[target]["site"]:
+                qty = min(carried[giver], 12 - carried[target])
+                if qty > 0:
+                    by_actor[giver].setdefault("can_give", {})[target] = qty
+
     for event in harvests:
         site = event["site"]
         person = people[event["actor"]]
@@ -167,6 +180,20 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         person["food"] += qty - overflow
         world["stores"][site] += overflow
         event["details"] = {"qty": qty, "overflow": overflow}
+
+    for event in jobs:
+        actor = event["actor"]
+        action = intents[actor]["action"]
+        try:
+            if event["action"] == "make":
+                event["details"] = objects.make(world, actor, action, action.get("name"), available, locked)
+            elif event["action"] == "handle":
+                event["details"] = objects.handle(world, actor, action, intents, locked)
+            else:
+                event["reason"] = extensions.invoke(tools, action, event, intents.keys(), world["day"], touched,
+                                                    world=world, available=available, locked=locked)
+        except RuleError as exc:
+            event["reason"] = str(exc)
 
     for event in transfers:
         actor = event["actor"]

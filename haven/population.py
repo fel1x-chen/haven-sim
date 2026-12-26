@@ -2,6 +2,8 @@
 
 from random import Random
 
+from . import objects
+
 
 _FOUNDERS = (
     "Grace Miller", "Ethan Brooks", "Noah Cole", "Ava Reed", "Ben Carter", "Chloe Lewis",
@@ -17,10 +19,11 @@ _PREFERENCES = (
 
 
 def _resident(name, born_day, day, rng):
+    outlook = rng.choice(_PREFERENCES)
     return {
         "name": name, "born_day": born_day, "age": (day - born_day) // 365,
         "alive": True, "site": "square", "food": 0, "energy": 70, "days_hungry": 0,
-        "goal": rng.choice(_PREFERENCES), "parents": [], "carers": [], "co_parent": None,
+        "goal": outlook, "outlook": outlook, "parents": [], "carers": [], "co_parent": None,
     }
 
 
@@ -43,6 +46,7 @@ def new_world(population: int = 100, seed: int = 42) -> dict:
         "stores": {"north": reserve // 2, "south": reserve - reserve // 2, **dict.fromkeys(fields, 0)},
         "store_sites": {}, "beds": beds, "lines": [], "capacity": capacity,
         "demography": "natural", "births": [], "deaths": {},
+        "materials": objects.workshops(population), "objects": {}, "next_object": 1,
         # Scenario assumptions, not estimates of real demographic rates.
         "population_rules": {
             "adult_age": 18, "birth_chance": 0.01, "birth_delay": 270,
@@ -133,6 +137,7 @@ def end_day(world: dict, rng: Random) -> list[dict]:
         estate = "estate:" + rid
         world["stores"][estate] = r["food"]
         world["store_sites"][estate] = r["site"]
+        objects.release(world, rid, r["site"])
         r.update(alive=False, died_day=day, food=0, carers=[], co_parent=None)
         for other in people.values():
             if rid in other["carers"]:

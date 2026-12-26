@@ -3,7 +3,9 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from haven.brains import DecisionError, decide
+from haven.brains import DecisionError, InvalidJSON, decide
+from haven.engine import observation
+from haven.population import new_world
 
 
 class DecisionTests(unittest.TestCase):
@@ -89,3 +91,34 @@ class DecisionTests(unittest.TestCase):
         self.send.side_effect = HTTPError("url", 401, "mock-value", {}, None)
         with self.assertRaisesRegex(DecisionError, "^DeepSeek HTTP 401$"):
             decide(self.view)
+
+    def test_bad_json_inside_a_valid_envelope_is_corrected_once_and_charged(self):
+        first = InvalidJSON('{"intent":', self.usage)
+        with patch("haven.brains.request_json", side_effect=[first, (self.idea, self.usage)]) as ask:
+            choice, usage = decide(self.view)
+        self.assertEqual(usage["calls"], 2)
+        self.assertEqual(usage["prompt_tokens"], 2*self.usage["prompt_tokens"])
+        self.assertEqual(choice, self.idea)
+        self.assertEqual(ask.call_args.args[1]["correction"]["previous"], first.content)
+
+    def test_evidence_labels_cannot_be_supplied_by_the_resident(self):
+        self.respond({"type": "json_object", "site": "square", "action": {"type": "wait"},
+                      "reflection": {"note": "heard", "ref": "E3", "basis": "personal"}})
+        choice, _ = decide(self.view)
+        self.assertNotIn("type", choice)
+        self.assertNotIn("basis", choice["reflection"])
+
+    def test_imminent_risk_is_personal_and_does_not_replace_the_decision(self):
+        w = new_world(2)
+        w["slot"] = "night"
+        w["population_rules"]["hunger_limit"] = 3
+        w["residents"]["R001"].update(food=0, days_hungry=2)
+        self.assertNotIn("outcome", observation(w, "R002"))
+        view = observation(w, "R001")
+        self.assertEqual(view["outcome"]["hunger_limit"], 3)
+        self.respond(self.idea)
+        self.assertEqual(decide(view)[0]["action"], {"type": "wait"})
+        prompt = json.loads(self.send.call_args.args[0].data)["messages"][0]["content"]
+        self.assertIn("不会有明天", prompt)
+        w["demography"] = "fixed"
+        self.assertNotIn("hunger_limit", observation(w, "R001")["outcome"])

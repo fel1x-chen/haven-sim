@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -33,21 +34,27 @@ def _parser():
     action.add_argument("--approve", action="store_true", help="批准通过验证的工具，次日生效")
     action.add_argument("--reject", metavar="理由", help="驳回候选工具")
     action.add_argument("--disable", metavar="理由", help="下一日停用，保留历史")
+    action.add_argument("--enable", action="store_true", help="次日恢复已停用的同一版本，沿用记录和余额")
     for command in (run, resume, export, manage):
         command.add_argument("--db", type=Path, default=Path("runs/haven.db"),
                              help="SQLite 存档，默认 runs/haven.db")
     for command in (run, resume):
-        command.add_argument("--rounds", type=_positive, default=3, help="推进轮数，默认 3 轮即一天")
+        span = command.add_mutually_exclusive_group()
+        span.add_argument("--rounds", type=_positive, help="推进指定轮数，含事件唤醒")
+        span.add_argument("--days", type=_positive, help="推进至指定次数的夜间结算，默认一天")
         command.add_argument("--workers", type=_positive, default=4, help="并发模型请求数，默认 4")
         command.add_argument("--extensions", choices=["off", "review", "auto"],
                              help="停用开发、生成后人工审核或验证后自动批准，续跑时仅覆盖本次")
     run.add_argument("--population", type=_positive, default=100, help="初始人口 1 至 100，默认 100")
     run.add_argument("--seed", type=int, default=42, help="随机种子，默认 42")
     run.add_argument("--fixed", action="store_true", help="关闭自然出生和死亡")
+    run.add_argument("--memory", choices=["long", "recent"], default="long", help="回忆旧事或只提供近期经历")
+    run.add_argument("--no-relationships", action="store_true", help="不向居民提供往来和个人信任摘要")
     mode = run.add_mutually_exclusive_group()
     mode.add_argument("--thinking", action="store_true", help="启用 DeepSeek 思考模式")
     mode.add_argument("--baseline", action="store_true", help="离线规则基准，不调用模型")
     export.add_argument("--output", type=Path, help="回放文件，默认与存档同名，扩展名为 .html")
+    export.add_argument("--compare", type=Path, nargs="+", default=[], help="在同一份回放中对照其他存档")
     return parser
 
 
@@ -58,8 +65,8 @@ def _write_daily(folder, frame):
 
 
 def _progress(frame, folder):
-    slot = {"am": "早", "pm": "午", "night": "晚"}[frame["slot"]]
-    print(f"第 {frame['day']} 天 · {slot}　人口 {frame['population']}　"
+    print(f"第 {frame['day']} 天 · {frame['hour']:02d}:00　人口 {frame['population']}　"
+          f"本轮行动 {frame['decisions']} 人　"
           f"存粮 {frame['stock']} 份　事件 {len(frame['events'])} 条", flush=True)
     for event in frame["events"]:
         if event["kind"] == "extension":
@@ -73,7 +80,7 @@ def _progress(frame, folder):
 
 def _manage(args, archive, world, metadata):
     projects = world.get("projects", {})
-    edit = args.develop or args.approve or args.reject is not None or args.disable is not None
+    edit = args.develop or args.approve or args.enable or args.reject is not None or args.disable is not None
     if not args.ref and not edit:
         if not projects:
             print("尚无居民提出扩展需求。")
@@ -92,6 +99,8 @@ def _manage(args, archive, world, metadata):
             developer.develop(world, args.ref)
         elif args.approve:
             extensions.review(world, args.ref, "approved", "维护者批准。")
+        elif args.enable:
+            extensions.review(world, args.ref, "enabling", "维护者批准恢复原版本。")
         else:
             reason = (args.reject or args.disable or "").strip()
             if not reason:
@@ -113,12 +122,17 @@ def _require_key(mode):
         raise brains.DecisionError("请配置 DEEPSEEK_API_KEY，或用 run --baseline 做离线试验。")
 
 
+def _require_sandbox():
+    if find_spec("pydantic_monty") is None:
+        raise ValueError("开发或执行 Python 扩展需要先运行 python -m pip install -r requirements.txt")
+
+
 def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
     output = getattr(args, "output", None) or args.db.with_suffix(".html")
     editions = args.db.with_name(args.db.stem + "-daily")
-    if output.resolve() == args.db.resolve():
+    if output.resolve() in {p.resolve() for p in [args.db, *getattr(args, "compare", [])]}:
         parser.error("回放与存档必须使用不同文件。")
     create = args.command == "run"
     if create and args.population > 100:
@@ -132,10 +146,16 @@ def main(argv=None):
             }
             if not args.baseline:
                 metadata["extensions"] = args.extensions or "review"
+                metadata["hunger_feedback"] = True
             elif args.extensions not in (None, "off"):
                 parser.error("离线基准不能启用模型开发。")
             _require_key(metadata["mode"])
+            if metadata.get("extensions", "off") != "off":
+                _require_sandbox()
             world = new_world(args.population, args.seed)
+            if not args.baseline:
+                world["long_memory"] = metadata["long_memory"] = args.memory == "long"
+                world["relationships"] = metadata["relationships"] = not args.no_relationships
             if args.fixed:
                 world["demography"] = "fixed"
 
@@ -145,29 +165,44 @@ def main(argv=None):
             else:
                 world, metadata = archive.load()
                 if args.command == "extensions":
+                    if args.develop:
+                        _require_sandbox()
                     return _manage(args, archive, world, metadata)
                 if args.command == "resume":
                     _require_key(metadata["mode"])
+                    if ((args.extensions or metadata.get("extensions", "off")) != "off" or
+                            any(p["stage"] in ("released", "approved") and "source" in p["spec"]
+                                for p in world.get("projects", {}).values())):
+                        _require_sandbox()
 
             if args.command != "report":
-                print(f"Haven · {metadata['model']}　推进 {args.rounds} 轮　存档 {args.db}", flush=True)
+                if args.rounds is None and args.days is None:
+                    args.days = 1
+                span = f"{args.rounds} 轮" if args.rounds else f"{args.days} 天"
+                print(f"Haven · {metadata['model']}　推进 {span}　存档 {args.db}", flush=True)
                 runner.execute(archive, args.rounds, args.workers,
-                               progress=lambda frame: _progress(frame, editions), policy=args.extensions)
+                               progress=lambda frame: _progress(frame, editions), policy=args.extensions, days=args.days)
                 world, _ = archive.load()
             usage = archive.usage()
             history = archive.history()
             if not history:
                 parser.error("该存档还没有已结算的轮次，请先使用 resume。")
+            comparisons = []
             if args.command == "report":
+                for path in args.compare:
+                    with closing(Archive(path)) as other:
+                        comparisons.append((other.history(), other.load()[1]))
                 for frame in history:
                     if "daily" in frame:
                         _write_daily(editions, frame)
-            html = report.render(history, metadata)
+            html = report.render(history, metadata, compare=comparisons)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(html, encoding="utf-8")
             print(f"累计 {len(history)} 轮　居民模型调用 {usage['calls']} 次　"
                   f"输入 {usage['prompt_tokens']} tokens　输出 {usage['completion_tokens']} tokens")
-            _print_cost("扩展开发", [u for p in world.get("projects", {}).values() for u in p.get("attempts", [])])
+            attempts = [u for p in world.get("projects", {}).values() for u in p.get("attempts", [])]
+            _print_cost("扩展开发", [u for u in attempts if u.get("role") != "reviewer"])
+            _print_cost("代码审核", [u for u in attempts if u.get("role") == "reviewer"])
             _print_cost("日报编辑", [f["daily_usage"] for f in history if "daily_usage" in f])
             if any("daily" in f for f in history):
                 print(f"日报 {editions.resolve()}")

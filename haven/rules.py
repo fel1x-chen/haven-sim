@@ -91,8 +91,7 @@ def validate(spec):
                 _check_expression(expr, op, fields, numeric=guard[1] not in ("==", "!="))
 
 
-def apply(spec, records, operation, args, *, actor, day, site, active):
-    """Evaluate a validated rule against one pre-action record and commit once."""
+def arguments(spec, operation, args, actor, active):
     _require(isinstance(actor, str) and actor in active, "inactive")
     _require(isinstance(operation, str) and operation in spec["operations"], "unknown_operation")
     op = spec["operations"][operation]
@@ -105,6 +104,12 @@ def apply(spec, records, operation, args, *, actor, day, site, active):
         else:
             _require(_integer(value) if kind == "int" else _text(value), "invalid_argument")
 
+    return op
+
+
+def apply(spec, records, operation, args, *, actor, day, site, active):
+    """Evaluate a validated rule against one pre-action record and commit once."""
+    op = arguments(spec, operation, args, actor, active)
     rid = args["id"]
     old = records.get(rid)
     if op["from"] == "new":

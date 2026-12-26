@@ -112,13 +112,70 @@ footer{margin-top:32px;border-top:1px solid var(--line);padding:16px 0 32px}
   #filter,#resident{width:100%}#timeline figure{max-width:240px;margin-inline:auto}.tabs{gap:8px 14px}.tabs button{font-size:13px}
   .byline{gap:4px 9px}
 }
+
+[hidden]{display:none!important}
+.scroll{overflow:auto}
+table{border-collapse:collapse;font-size:14px;width:100%;text-align:right;white-space:nowrap}
+th,td{padding:7px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:400;font-size:13px;color:var(--muted)}
+th:first-child,td:first-child{text-align:left}
+tr.selected{background:var(--wash)}
+tr.selected button{color:var(--teal);font-weight:700}
+#cohorts button{border:none;padding:0;min-height:24px;font-weight:500}
+#cohorts tr:hover{background:#ebeee9;cursor:pointer}
+#comparison{margin:0 0 26px}
+#research{border-block:1px solid var(--ink);padding:15px 0 20px;margin-bottom:25px}
+#themes{gap:10px 30px;margin-top:8px}
+#themes button{font-size:15px}
+#lens{display:grid;grid-template-columns:33% minmax(0,1fr);margin-top:16px;gap:3%}
+#finding{border-right:1px solid var(--line);padding-right:8%}
+#finding strong{display:block;font:normal 35px/1.2 var(--serif);color:var(--teal);margin:3px 0}
+#finding p{font-size:13px;margin-top:7px}
+#trend{height:35px;display:flex;gap:2px;align-items:flex-end;border-bottom:1px solid var(--line);margin:13px 0 3px}
+#trend i{flex:1;background:#478574}
+#trend i:last-child{background:var(--rust)}
+#evidence .sample{display:grid;grid-template-columns:66px minmax(0,1fr);gap:10px;align-items:baseline;text-align:left;width:100%;border:none;border-top:1px solid var(--line);border-radius:0;padding:9px 3px;font-size:14px;line-height:1.5}
+#evidence .sample:first-of-type{border-top:0}
+.sample b{font:600 13px/1.3 Consolas,monospace;color:var(--teal)}
+.sample span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#evidence p{font-size:14px;color:var(--muted);padding:8px 0}
+#evidence .row{gap:6px}
+#pager button{padding:0 10px;min-height:25px;font-size:15px;margin-left:6px}
+#entries .trace{margin-right:12px}
+button.ref{border:none;border-radius:2px;margin:2px 6px 2px 0;padding:1px 5px;min-height:23px;color:var(--teal);background:var(--wash);font:13px/1.5 Consolas,monospace}
+button.ref:hover{box-shadow:inset 0 -1px var(--teal)}
+dialog{width:min(760px,95vw);border:1px solid #a6b7ac;color:var(--ink);background:var(--paper);border-radius:9px;box-shadow:0 22px 80px #14282144;padding:0 24px 24px;max-height:86vh}
+dialog::backdrop{background:#10231e70}
+dialog>.row{position:sticky;top:0;background:var(--paper);z-index:1;padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:14px}
+dialog h2{font-size:22px}dialog h3{font-size:15px;margin:18px 0 5px;border-top:1px solid var(--line);padding-top:10px}
+dialog p,dialog .indent{margin:7px 0}
+dialog .message{font:18px/1.7 var(--serif);margin:14px 0}
+dialog small{display:inline-block;min-width:62px}
+pre{max-height:440px;overflow:auto;background:#edf1ec;border-radius:4px;padding:12px;font:13px/1.5 Consolas,monospace;color:var(--ink);white-space:pre-wrap}
+#past{margin-left:6px;white-space:nowrap;color:var(--muted);font-size:13px}
+#past input{min-height:0;vertical-align:middle;accent-color:var(--teal)}
+#profile details{font-size:14px}
+@media(max-width:700px){
+  #lens{grid-template-columns:minmax(0,1fr);gap:12px}
+  #finding{border:none;padding-right:0}
+  #themes{gap:3px 10px}
+  #themes button{font-size:13px}
+  th,td{padding:6px}
+  dialog{padding:0 14px 16px}
+  #evidence .sample{grid-template-columns:60px minmax(0,1fr);gap:6px}
+  #cohorts td:first-child,thead th:first-child{position:sticky;left:0;background:var(--paper)}
+  #cohorts .selected td:first-child{background:var(--wash)}
+  #filter{width:100%}
+}
+#conditions{margin-top:8px}
+.sample b{white-space:nowrap}
 </style>
 <header>
   <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
     <path d="M16 32l3-16h10l3 16M20 15V9h8v6M17 9l7-5 7 5M4 8l10 4M4 16l10-2M44 8l-10 4M44 16l-10-2M24 22v4"/>
     <path d="M3 33q5-4 10 0t11 0 11 0 10 0M3 39q5-4 10 0t11 0 11 0 10 0"/>
   </svg>
-  <h1>Haven</h1><small>社会模拟观察记录</small>
+  <h1>Haven</h1><small>开放式 AI 社会实验</small>
   <div class="source"><b id="mode"></b><div class="sub" id="seed"></div></div>
 </header>
 <nav aria-label="观察时间和居民">
@@ -130,6 +187,26 @@ footer{margin-top:32px;border-top:1px solid var(--line);padding:16px 0 32px}
   </div>
   <select id="resident" aria-label="按当事人查看"></select>
 </nav>
+<section id="comparison" hidden>
+  <div class="row"><h2>实验对照</h2><small id="period"></small></div>
+  <div class="scroll"><table>
+    <thead><tr><th>选择存档</th><th>在世人口</th><th>缺餐人次</th><th>交粮</th><th>全岛存粮</th><th>重现旧事的决策</th><th>实际接线者</th><th>私信</th></tr></thead>
+    <tbody id="cohorts"></tbody>
+  </table></div>
+  <p id="conditions" class="sub"></p>
+</section>
+<section id="research" hidden>
+  <div class="row"><h2>社会观察</h2><small id="horizon"></small></div>
+  <div class="tabs" id="themes" role="group" aria-label="社会观察主题"></div>
+  <div id="lens">
+    <div id="finding"></div>
+    <div id="evidence"></div>
+  </div>
+</section>
+<dialog id="traceDialog" aria-labelledby="traceTitle">
+  <div class="row"><button id="backTrace" class="trace">‹ 上一条证据</button><button id="endTrace">关闭 ×</button></div>
+  <div id="traceBody"></div>
+</dialog>
 <section id="daily" aria-labelledby="masthead" hidden>
   <div class="mast">
     <svg viewBox="0 0 144 56" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
@@ -172,6 +249,7 @@ footer{margin-top:32px;border-top:1px solid var(--line);padding:16px 0 32px}
   <section>
     <div class="row">
       <h2><span id="heading">当日记录</span> <small id="count" aria-live="polite"></small></h2>
+      <label id="past"><input type="checkbox" id="across"> 跨日查找</label>
       <input type="search" id="filter" placeholder="搜索发言、居民或事件编号" aria-label="搜索记录">
     </div>
     <div class="tabs" id="tabs" role="group" aria-label="事件类型"></div>
@@ -188,14 +266,19 @@ footer{margin-top:32px;border-top:1px solid var(--line);padding:16px 0 32px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const [meta, rounds]=JSON.parse($('records').textContent);
-const slots={am:'早晨',pm:'午后',night:'夜间'};
+const datasets=JSON.parse($('records').textContent);
+const slots={am:'早晨',pm:'午后',night:'夜间',event:'按需唤醒'};
 const sites={A:'East Farm',B:'South Farm',C:'West Farm',D:'North Farm',E:'Central Farm',station:'Beacon Power',
   square:'Union Square',camp:'Ridge Camp',north:'North Market',south:'South Market',hospital:'Haven Clinic',
   factory1:'Harbor Works',factory2:'Pine Mill',factory3:'West Foundry'};
 const locationName=key=>/^H\d+$/.test(key)?'House '+key.slice(1):sites[key]||key;
-const types={harvest:'采收',give:'交付',put:'存入',take:'领取',route:'接线',wait:'等候',rest:'就寝'};
+const types={harvest:'采收',give:'交付',put:'存入',take:'领取',route:'接线',wait:'等候',rest:'就寝',make:'制作',handle:'操作物品',invoke:'使用工具'};
 const reasons={
+  missing_evidence:'评价缺少依据',unknown_memory:'依据不在本人此次见闻中',not_involved:'依据没有涉及该对象',
+  already_reflected:'同一依据已评价过该对象',invalid_revision:'原判断或新证据无法核对',invalid_promise:'承诺的地点或日期无效',
+  invalid_item_name:'物品名称无效',unavailable_item:'物品不可用',missing_materials:'原料不足',invalid_materials:'原料无效',
+  invalid_components:'组件重复或无效',item_not_held:'本人未持有',load_limit:'携带超重',item_capacity:'容器容量不足',
+  empty_item_first:'请先取出物品中的粮食',unavailable_proof:'回执不属于本人可用记录',empty_reserve:'记录存粮不足',tool_refused:'工具拒绝',
   invalid_goods:'物品或数量不符',invalid_recipient:'接收人无效',recipient_absent:'对方未到场',
   no_consent:'对方未同意接收',insufficient_food:'随身粮食不足',bag_full:'背包容量不足',unknown_container:'容器不存在',
   wrong_site:'未到达交接地点',carry_limit:'超过搬运上限',insufficient_stock:'余粮不足',inactive:'无法行动',
@@ -212,29 +295,54 @@ const reasons={
 const channels={board:'公告',direct:'私信',local:'现场'};
 const stances={support:'支持',oppose:'反对',withdraw:'撤回'};
 const stages={proposed:'待审核',approved:'已批准',released:'已发布',rejected:'已驳回',skipped:'已跳过',invalid:'验证失败',disabled:'已停用'};
-const references=new Map();
-const replies=new Map();
-const days=new Map();
-const issues=[];
-const evolution=[];
-const sources=new Map();
-for(const [index,frame] of rounds.entries()){
-  if(frame.slot==='night'&&frame.daily) issues.push(index);
-  if(!days.has(frame.day)) days.set(frame.day,[]);
-  days.get(frame.day).push(index);
-  for(const ev of frame.events){
-    if(ev.kind==='extension'&&ev.stage==='released') sources.set(ev.name,ev.ref);
-    const source=ev.kind==='extension'?ev.ref:ev.action==='invoke'?sources.get(ev.details.name):null;
-    references.set(ev.id,{ev,index,source});
-    if(ev.need||ev.kind==='extension'||ev.action==='invoke'){
-      evolution.push({...ev,index,day:frame.day,slot:frame.slot,source});
-    }
-    const ref=ev.ref||ev.reply_to;
-    if(ref){
-      if(!replies.has(ref)) replies.set(ref,[]);
-      replies.get(ref).push({ev,index});
+let run=0, meta, rounds, cursor, tab='全部', limit=40, events=[], changes=[], prefix=[], theme='记忆与判断', page=0;
+const references=new Map(), replies=new Map(), days=new Map(), sources=new Map();
+const seen=new Map(), outcomes=new Map(), decisions=new Map();
+const issues=[], evolution=[], trail=[];
+const hour=f=>f.hour??({am:6,pm:12,night:20}[f.slot]);
+const time=f=>String(hour(f)).padStart(2,'0')+':00 · '+slots[f.slot];
+const date=f=>'第 '+f.day+' 天 '+time(f);
+const stamp=f=>f.day*24+hour(f);
+const before=(data,until)=>data.filter(f=>stamp(f)<=stamp(until));
+function group(map,key,value){
+  if(!map.has(key))map.set(key,[]);
+  map.get(key).push(value);
+}
+function selectRun(id,until){
+  run=id;
+  [meta,rounds]=datasets[id];
+  for(const map of [references,replies,days,sources,seen,outcomes,decisions])map.clear();
+  issues.length=evolution.length=trail.length=0;
+  for(const [index,frame] of rounds.entries()){
+    if(frame.slot==='night'&&frame.daily) issues.push(index);
+    group(days,frame.day,index);
+    for(const o of frame.commitments||[])outcomes.set(o.ref,{...o,index});
+    for(const ev of frame.events){
+      if(ev.kind==='extension'&&ev.stage==='released')sources.set(ev.name,ev.ref);
+      const requestId=ev.kind==='extension'?ev.ref:ev.action==='invoke'?sources.get(ev.details.name):null;
+      const entry={ev,index,requestId};
+      references.set(ev.id,entry);
+      if(ev.need||ev.kind==='extension'||ev.action==='invoke')evolution.push({...ev,index,day:frame.day,slot:frame.slot,requestId});
+      for(const ref of new Set([ev.ref,ev.reply_to,ev.revises].filter(Boolean)))group(replies,ref,entry);
+      if(ev.kind==='action'){
+        decisions.set(index+'/'+ev.actor,ev);
+        const input=frame.choices?.[ev.actor];
+        for(const field of ['memory','experiences','reminders','journal','bulletin']){
+          for(const ref of input?.[field]||[])group(seen,ref,{index,actor:ev.actor,id:ev.id,field});
+        }
+      }
     }
   }
+  $('mode').textContent=meta.mode==='deepseek'?'DeepSeek · '+meta.model:
+    meta.mode==='rotation'?'Power Rotation · 脚本对照':'Baseline · 规则对照';
+  $('day').replaceChildren();
+  for(const d of days.keys())$('day').add(new Option('第 '+d+' 天',d));
+  $('resident').replaceChildren();
+  $('request').replaceChildren();
+  $('filter').value='';
+  $('across').checked=false;tab='全部';
+  const i=until?rounds.findLastIndex(f=>stamp(f)<=stamp(until)):rounds.length-1;
+  show(Math.max(0,i));
 }
 function add(parent,tag,value,cls=''){
   const el=document.createElement(tag);
@@ -243,11 +351,6 @@ function add(parent,tag,value,cls=''){
   parent.append(el);
   return el;
 }
-$('mode').textContent=meta.mode==='deepseek'?'DeepSeek · '+meta.model:
-  meta.mode==='rotation'?'Power Rotation · 脚本对照':'Baseline · 规则对照';
-$('seed').textContent='初始 '+meta.population+' 人　随机种子 '+meta.seed;
-for(const d of days.keys()) $('day').add(new Option('第 '+d+' 天',d));
-let cursor=rounds.length-1, tab='全部', limit=40, events=[], changes=[];
 const person=()=>rounds[cursor].residents[$('resident').value];
 const nameOf=id=>rounds[cursor].residents[id]?.name||id;
 const recipient=e=>e.details?.to||e.to;
@@ -255,10 +358,13 @@ const isSpeech=e=>e.kind==='say'||e.kind==='respond';
 const filters={
   '全部':()=>true,
   '交流':isSpeech,
+  '记忆':e=>e.kind==='reflection',
+  '约定':e=>e.promise||e.suggested||e.delegate||e.kind==='respond',
+  '物品':e=>['make','handle'].includes(e.action)||e.details?.product,
   '物资':e=>['harvest','take','put','give'].includes(e.action),
   '供电':e=>e.action==='route',
   '需求':e=>Boolean(e.need),
-  '扩展':e=>!$('request').value||[e.id,e.source,e.duplicate_of].includes($('request').value),
+  '扩展':e=>!$('request').value||[e.id,e.requestId,e.duplicate_of].includes($('request').value),
   '未完成':e=>e.ok===false,
   '人口':e=>['birth','death','care'].includes(e.kind)
 };
@@ -269,7 +375,7 @@ function follow(id){
   tab='扩展';
   $('request').value=id;
   $('resident').value=$('filter').value='';
-  drawPerson();drawFeed();
+  page=0;research();drawPerson();drawFeed();
   $('heading').scrollIntoView({block:'nearest'});
 }
 function drawExtensions(){
@@ -277,7 +383,7 @@ function drawExtensions(){
   const requests=new Map();
   for(const e of changes){
     if(e.need&&!e.duplicate_of) requests.set(e.id,{id:e.id,label:e.need,stage:'待处理',uses:0});
-    const item=requests.get(e.source);
+    const item=requests.get(e.requestId);
     if(!item) continue;
     if(e.kind==='extension'){
       item.stage=stages[e.stage];
@@ -306,14 +412,20 @@ function drawExtensions(){
 }
 function describe(e){
   const d=e.details||{};
+  if(e.kind==='reflection'){
+    if(!e.ok)return '未写入日记 · '+(reasons[e.reason]||e.reason);
+    return (e.about?'对 '+nameOf(e.about)+' 的看法'+(e.trust_now!==undefined?' · 信任 '+e.trust_now:'')+'　':'')+e.note;
+  }
   if(e.kind==='extension') return [e.name,e.version&&'v'+e.version,stages[e.stage],e.text].filter(Boolean).join(' · ');
-  if(e.action==='invoke') return [d.name,d.version&&'v'+d.version,d.operation,e.ok?'使用成功':reasons[e.reason]||e.reason].filter(Boolean).join(' · ');
+  if(e.action==='invoke') return [d.name,d.version&&'v'+d.version,d.operation,e.ok?'使用成功':reasons[e.reason]||e.reason,d.result,d.food?(d.food>0?'存入 ':'取出 ')+Math.abs(d.food)+' 份粮食':'',d.product?.name].filter(Boolean).join(' · ');
   if(e.kind==='night') return (e.ate?'已进食':'缺餐')+' · '+(e.bed?'获得床位':'营地过夜');
   if(e.kind==='rejected') return reasons[e.reason]||e.reason;
   if(e.kind==='respond') return (stances[e.stance]||e.stance)+' '+e.ref+'　'+(e.text||'');
   if(e.kind!=='action') return (e.to?'致 '+nameOf(e.to)+'　':'')+e.text;
   if(!e.ok) return (types[e.action]||e.action)+'未完成 · '+(reasons[e.reason]||e.reason);
   switch(e.action){
+    case 'make': return '制成 '+d.name+' · '+d.item+' · 消耗 '+d.energy+' 体力';
+    case 'handle': return ({take:'拾取',drop:'放下',dismantle:'拆解',pack:'装粮',unpack:'取粮',give:'交付'}[d.operation]||d.operation)+' · '+d.name+' '+d.item+(d.to?' → '+nameOf(d.to):'')+(d.qty?' · '+d.qty+' 份':'');
     case 'harvest': return '采收 '+d.qty+' 份粮食'+(d.overflow?'，其中 '+d.overflow+' 份留在场边':'');
     case 'take': case 'put': return types[e.action]+' '+d.qty+' 份粮食';
     case 'give': return '向 '+nameOf(d.to)+' 交付 '+d.qty+' 份粮食';
@@ -322,7 +434,7 @@ function describe(e){
   }
 }
 function referenceText({ev,index}){
-  return ['第 '+rounds[index].day+' 天'+slots[rounds[index].slot],ev.id,nameOf(ev.actor),ev.need||describe(ev)].filter(Boolean).join(' · ');
+  return [date(rounds[index]),ev.id,nameOf(ev.actor),ev.need||describe(ev)].filter(Boolean).join(' · ');
 }
 function fold(closed){
   $('edition').hidden=closed;
@@ -363,7 +475,7 @@ function readIssue(){
         button.setAttribute('aria-pressed','true');
         const site=ev.kind==='action'?locationName(ev.site):'';
         const detail=ev.action==='invoke'?Object.entries(ev.details.args).map(([k,v])=>k+' = '+v).join('　'):'';
-        fact.textContent=['第 '+frame.day+' 天'+slots[frame.slot],nameOf(ev.actor),site,describe(ev),detail].filter(Boolean).join(' · ');
+        fact.textContent=[date(frame),nameOf(ev.actor),site,describe(ev),detail].filter(Boolean).join(' · ');
       };
     }
   }
@@ -379,24 +491,387 @@ function drawDaily(){
   }
   for(const i of published) $('issue').add(new Option('第 '+rounds[i].day+' 天 · 夜刊',i));
   readIssue();
-  fold(published[0]!==cursor);
+  fold(published[0]!==cursor||datasets.length>1);
 }
+const topics=['记忆与判断','人际往来','约定与分歧','资源控制','生存与交接'];
+const statusLabel={fulfilled:'按约完成',failed:'尝试未成',different:'执行了其他安排',absent:'无对应行动',expired:'因死亡失效',withdrawn:'本人撤回'};
+const statusOf=id=>outcomes.get(id)?.index<=cursor?statusLabel[outcomes.get(id).status]:'尚未到期';
+const fieldName={memory:'近期见闻',experiences:'旧事',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告'};
+const personal=e=>!$('resident').value||[e.actor,recipient(e),e.about,e.delegate,e.provider,...(e.parents||[])].includes($('resident').value);
+const isGift=e=>e.ok&&e.action==='give';
+function count(items,test){return items.filter(test).length}
+function distinct(items){return new Set(items).size}
+function compare(){
+  $('comparison').hidden=datasets.length<2;
+  if(datasets.length<2)return;
+  const until=rounds[cursor];
+  $('period').textContent='全岛累计 · 截至第 '+until.day+' 天 '+time(until)+' · 点选切换';
+  $('cohorts').replaceChildren();
+  for(const [i,[settings,data]] of datasets.entries()){
+    const frames=before(data,until);
+    const es=frames.flatMap(f=>f.events),inputs=frames.flatMap(f=>Object.values(f.choices||{}));
+    const row=add($('cohorts'),'tr','',i===run?'selected':'');
+    const conditions=[settings.hunger_feedback&&'缺餐反馈',settings.long_memory===false&&'仅近期',
+      settings.relationships===false&&'无关系摘要',settings.extensions==='auto'&&'自动开发',
+      settings.mode==='baseline'&&'规则基准'].filter(Boolean);
+    const label=['种子 '+settings.seed,...conditions].join(' · ')+(frames.length&&stamp(frames.at(-1))<stamp(until)?' · 至第 '+frames.at(-1).day+' 天':'');
+    const button=add(add(row,'td',''),'button',label);
+    button.setAttribute('aria-pressed',String(i===run));
+    row.onclick=()=>{if(i!==run)selectRun(i,until)};
+    const values=[frames.at(-1)?.population,count(es,e=>(e.kind==='night'&&!e.ate)||(e.kind==='care'&&!e.qty)),
+      count(es,isGift),frames.at(-1)?.stock,inputs.some(v=>v.source==='model')?count(inputs,v=>v.experiences?.length):'—',
+      distinct(es.filter(e=>e.action==='route'&&e.ok).map(e=>e.actor)),count(es,e=>e.channel==='direct')];
+    for(const v of values)add(row,'td',v??'—');
+  }
+  $('conditions').textContent=datasets.some(([m])=>m.hunger_feedback)&&datasets.some(([m])=>!m.hunger_feedback)
+    ?'缺餐反馈组在背包空时显示近期行动和连续缺餐后果。各组独立运行，同种子也会产生不同决策。':'各组独立运行，表中计数截至所选时点。';
+}
+for(const label of topics){
+  add($('themes'),'button',label).onclick=()=>{theme=label;page=0;research()};
+}
+const inputOf=e=>rounds[references.get(e.id).index].choices?.[e.actor];
+function research(){
+  const frames=rounds.slice(0,cursor+1);
+  const usable=frames.some(f=>Object.values(f.choices||{}).some(c=>c.source==='model'));
+  $('research').hidden=!usable;
+  if(!usable)return;
+  for(const b of $('themes').children)b.setAttribute('aria-pressed',String(b.textContent===theme));
+  const who=$('resident').value, es=prefix.filter(personal);
+  $('horizon').textContent=(nameOf(who)||'全岛')+' · 从首日至第 '+rounds[cursor].day+' 天';
+  const finding=$('finding'), evidence=$('evidence');
+  finding.replaceChildren();evidence.replaceChildren();
+  const samples=[];
+  function sample(e,label){samples.push({e,label})}
+  function summary(label,value,body,rows,unit){
+    add(finding,'small',label);add(finding,'strong',value);
+    add(finding,'p',body);
+    const counts=new Map();
+    for(const e of rows)counts.set(e.day,(counts.get(e.day)||0)+1);
+    const peak=Math.max(1,...counts.values());
+    const trend=add(finding,'div','');trend.id='trend';
+    trend.setAttribute('aria-label',unit+'每日变化');
+    for(let d=1;d<=rounds[cursor].day;d++){
+      const n=counts.get(d)||0,bar=add(trend,'i','');
+      bar.title='第 '+d+' 天 · '+n;
+      bar.style.height=(n*100/peak)+'%';
+    }
+    add(finding,'small','逐日'+unit+' · 第 1 至 '+rounds[cursor].day+' 天');
+  }
+  let heading;
+  if(theme===topics[0]){
+    const acts=es.filter(e=>e.kind==='action'&&(!who||e.actor===who)&&inputOf(e)?.source==='model');
+    const recalled=acts.filter(e=>inputOf(e).experiences?.length);
+    const explicit=recalled.filter(e=>e.ref&&inputOf(e).experiences.includes(e.ref));
+    const notes=es.filter(e=>e.kind==='reflection'&&e.ok&&(!who||e.actor===who));
+    const week=count(recalled,e=>inputOf(e).experiences.some(id=>e.day-rounds[references.get(id).index].day>=7));
+    summary('旧事重新进入决策 / 模型决策',recalled.length+' / '+acts.length,
+      '其中 '+week+' 次含至少 7 天前的经历。行动直接引用旧事 '+explicit.length+' 次，日记明确修正原判断 '+count(notes,e=>e.revises)+' 次。进入输入不能证明影响了选择。',recalled,'旧事重现次数');
+    heading='改观、引用与旧事重现';
+    for(const e of notes.toReversed())if(e.revises)sample(e,nameOf(e.actor)+' 修正了 '+e.revises+' · '+e.note);
+    for(const e of explicit.toReversed())sample(e,nameOf(e.actor)+' 的行动引用 '+e.ref+' · '+(e.intent||describe(e)));
+    for(const e of notes.toReversed())if(!e.revises&&inputOf(e)?.experiences?.includes(e.ref))
+      sample(e,nameOf(e.actor)+' 的判断引用 '+e.ref+' · '+e.note);
+    for(const e of notes.toReversed())if(!e.revises&&e.about&&!inputOf(e)?.experiences?.includes(e.ref))
+      sample(e,nameOf(e.actor)+' 对 '+nameOf(e.about)+' · '+e.note);
+    if(!samples.length)for(const e of notes.toReversed())sample(e,nameOf(e.actor)+' · '+e.note);
+  }else if(theme===topics[1]){
+    const tries=es.filter(e=>e.action==='give'),gifts=tries.filter(isGift);
+    const choices=es.filter(e=>e.can_give&&Object.keys(e.can_give).length>1&&(!who||e.actor===who));
+    const direct=es.filter(e=>e.channel==='direct');
+    summary('交粮成功 / 尝试',gifts.length+' / '+tries.length,
+      '未获同意 '+count(tries,e=>e.reason==='no_consent')+' 次，对方不在场 '+count(tries,e=>e.reason==='recipient_absent')+' 次。到场后有多个可接收对象 '+choices.length+' 人次。私信 '+direct.length+' 条。',gifts,'成功交粮笔数');
+    heading='往来与当时的选择';
+    const pairs=new Map();
+    for(const e of gifts)group(pairs,e.actor+'/'+recipient(e),e);
+    for(const pair of [...pairs.values()].sort((a,b)=>b.length-a.length)){
+      const e=pair.at(-1);
+      sample(e,nameOf(e.actor)+' → '+nameOf(recipient(e))+' · 交付 '+pair.length+' 笔，跨 '+distinct(pair.map(x=>x.day))+' 个模拟日 · 查看双方往来');
+    }
+    for(const e of es.toReversed()){
+      if(isGift(e))continue;
+      if(e.action==='give')sample(e,nameOf(e.actor)+' → '+nameOf(recipient(e))+' · '+describe(e));
+      else if(e.channel==='direct')sample(e,nameOf(e.actor)+' → '+nameOf(e.to)+' · '+e.text);
+      else if(choices.includes(e))sample(e,nameOf(e.actor)+' 有多个可接收对象 · '+describe(e));
+    }
+  }else if(theme===topics[2]){
+    const promises=es.filter(e=>e.promise);
+    const replies=es.filter(e=>e.kind==='respond'||e.reply_to);
+    const statements=es.filter(e=>e.promise||e.delegate||e.suggested||e.kind==='respond'||e.reply_to);
+    const met=count(promises,e=>statusOf(e.id)==='按约完成');
+    summary('有明确行动和日期的承诺',promises.length+' 项',
+      '按约完成 '+met+' 项。明确委托 '+count(es,e=>e.delegate)+' 次，关联回应 '+replies.length+' 次。未注明动作或期限的口头约定保留原文，需逐条判断。',statements,'约定及关联回应');
+    heading='约定、回应与公告原文';
+    for(const e of statements.toReversed())sample(e,(e.promise?statusOf(e.id)+' · ':'')+nameOf(e.actor)+' · '+describe(e));
+    for(const e of es.toReversed())if(e.channel==='board'&&!statements.includes(e))sample(e,nameOf(e.actor)+' · '+e.text);
+  }else if(theme===topics[3]){
+    const done=es.filter(e=>e.action==='route'&&e.ok);
+    const contest=es.filter(e=>e.reason==='switch_taken');
+    const handoff=count(done,(e,i)=>i>0&&done[i-1].actor!==e.actor);
+    const deaths=es.filter(e=>e.kind==='death');
+    summary(who?'本人实际接线次数':'实际操作电站的居民',who?done.length:distinct(done.map(e=>e.actor))+' 人',
+      '完成接线 '+done.length+' 次，争用落选 '+contest.length+' 次。'+(who?'':'相邻成功记录换人 '+handoff+' 次。')+'死亡 '+deaths.length+' 人。获得操作位本身不能证明领导权。',done,'实际接线次数');
+    heading='接线者、在场竞争与人口变化';
+    const patterns=new Map();
+    for(const e of done)group(patterns,e.details.lines.toSorted().join('、'),e);
+    for(const [lines,rows] of patterns){
+      const changes=distinct(rows.map(e=>e.actor)),days=distinct(rows.map(e=>e.day));
+      if(days>=3&&changes>=2)sample(rows.at(-1),(lines||'断开全部线路')+' · '+days+' 天重复执行，涉及 '+changes+' 位操作人 · 对照同类记录');
+    }
+    for(const e of es.toReversed()){
+      if(e.action==='route'&&e.ok){
+        const attempts=rounds[references.get(e.id).index].events.filter(x=>x.reason==='switch_taken');
+        sample(e,nameOf(e.actor)+' · '+describe(e)+' · 同轮 '+attempts.length+' 人争用落选');
+      }else if(['birth','death'].includes(e.kind))sample(e,e.text);
+      else if(who&&e.reason==='switch_taken')sample(e,describe(e));
+    }
+  }else{
+    const meals=es.filter(e=>e.kind==='night'||e.kind==='care');
+    const missed=meals.filter(e=>e.kind==='night'?!e.ate:!e.qty);
+    const births=es.filter(e=>e.kind==='birth'),deaths=es.filter(e=>e.kind==='death');
+    summary('缺餐人次 / 用餐人次',missed.length+' / '+meals.length,
+      '出生 '+births.length+' 人，死亡 '+deaths.length+' 人。库存包含背包、货架、物品、托管和遗留物。总量不能说明个人取得了口粮。',missed,'缺餐人次');
+    heading='出生、死亡与缺餐记录';
+    for(const e of [...deaths,...births])sample(e,e.text+(e.reason==='hunger'?' · 连续缺餐':''));
+    for(const e of missed.toReversed())sample(e,nameOf(e.actor)+' · '+describe(e));
+  }
+  const top=add(evidence,'div','','row');
+  const pages=Math.ceil(samples.length/3);
+  page=Math.max(0,Math.min(page,pages-1));
+  add(top,'small',heading+' · '+samples.length+' 条');
+  if(pages>1){
+    const pager=add(top,'span','');pager.id='pager';
+    add(pager,'small',(page+1)+' / '+pages);
+    for(const [label,step] of [['‹',-1],['›',1]]){
+      const b=add(pager,'button',label);
+      b.disabled=page+step<0||page+step>=pages;
+      b.setAttribute('aria-label',step<0?'上一组线索':'下一组线索');
+      b.onclick=()=>{page+=step;research()};
+    }
+  }
+  for(const {e,label} of samples.slice(page*3,page*3+3)){
+    const b=add(evidence,'button','','sample');
+    add(b,'b',e.id+' ↗');add(b,'span','第 '+e.day+' 天 · '+label);
+    b.onclick=()=>trace(e.id);
+  }
+  if(!samples.length)add(evidence,'p','截至本轮未观察到这些记录。');
+}
+
+function inspectButton(box,id){
+  const entry=references.get(id);
+  if(!entry||entry.index>cursor)return;
+  if(id===trail.at(-1)&&$('traceBody').contains(box)){
+    add(box,'span',id+'（本条） ','flag');
+    return;
+  }
+  const button=add(box,'button',id,'ref');
+  button.title=referenceText(entry);
+  button.onclick=()=>trace(id);
+}
+function links(box,label,ids){
+  if(!ids?.length)return;
+  const line=add(box,'div','');
+  add(line,'small',label+'　');
+  for(const id of ids)inspectButton(line,id);
+}
+function proposalText(p){
+  const a=p.action;
+  if(!a)return '';
+  const action=[types[a.operation]||types[a.type]||a.operation||a.type,a.name,a.to&&nameOf(a.to),
+    a.qty&&a.qty+' 份',a.args?.lines?.map(locationName).join('、'),a.container&&locationName(a.container)].filter(Boolean);
+  return ['第 '+p.day+' 天',slots[p.slot],locationName(p.site),...action,p.note].filter(Boolean).join(' · ');
+}
+function pairHistory(body,a,b){
+  add(body,'h3','双方往来 · 截至所选时点');
+  const directed=(x,from,to)=>x.actor===from&&(recipient(x)===to||x.about===to||x.delegate===to);
+  for(const [from,to] of [[a,b],[b,a]]){
+    const attempts=prefix.filter(x=>x.action==='give'&&directed(x,from,to));
+    const offered=prefix.filter(x=>x.actor===from&&x.can_give?.[to]);
+    const several=count(offered,x=>Object.keys(x.can_give).length>1);
+    add(body,'p',nameOf(from)+' → '+nameOf(to)+'　交粮 '+count(attempts,isGift)+' / '+attempts.length+' 笔');
+    if(offered.length)add(body,'p','具备交付至少 1 份的条件 '+offered.length+' 次，其中另有接收对象 '+several+' 次。','sub');
+    else add(body,'p','未记录到同地、有粮、有接收许可和容量同时满足的机会。','sub');
+  }
+  const entries=prefix.filter(x=>(directed(x,a,b)||directed(x,b,a))&&(x.action==='give'||x.kind==='reflection'||isSpeech(x)));
+  const list=add(body,'details','');list.open=entries.length<=10;
+  add(list,'summary','交付、私信与判断 · '+entries.length+' 条');
+  for(const item of entries){
+    const row=add(list,'p','第 '+item.day+' 天　');
+    inspectButton(row,item.id);add(row,'span',nameOf(item.actor)+' · '+describe(item));
+  }
+}
+function trace(id,back=false){
+  const entry=references.get(id);
+  if(!entry||entry.index>cursor)return;
+  const modal=$('traceDialog'),body=$('traceBody');
+  if(!modal.open)trail.length=0;
+  if(!back&&trail.at(-1)!==id)trail.push(id);
+  $('backTrace').disabled=trail.length<2;
+  body.replaceChildren();
+  const {ev:e,index}=entry,frame=rounds[index];
+  const action=decisions.get(index+'/'+e.actor);
+  const data=frame.choices?.[e.actor];
+  add(body,'p',date(frame)+'　'+id,'sub');
+  add(body,'h2',[nameOf(e.actor),locationName(e.site),e.kind==='reflection'?'私人判断':channels[e.channel]].filter(Boolean).join(' · ')||'扩展记录').id='traceTitle';
+  add(body,'p',describe(e),'message');
+  if(e.intent)add(body,'p','当时的意图　'+e.intent,'sub');
+  if(e.goal)add(body,'p','此后的目标　'+e.goal);
+  if(e.outlook)add(body,'p','看法　'+e.outlook);
+  if(e.delegate)add(body,'p','委托对象　'+nameOf(e.delegate)+' · 尚需本人行动');
+  if(e.suggested)for(const p of e.suggested)add(body,'p','建议　'+proposalText(p));
+  if(e.promise){
+    add(body,'p','承诺　'+proposalText(e.promise),'indent');
+    const line=add(body,'p','核对结果　'+statusOf(e.id)+'　');
+    const o=outcomes.get(id);
+    if(o&&o.index<=cursor&&o.event)inspectButton(line,o.event);
+  }
+  if(e.ref||e.reply_to){
+    const ref=e.ref||e.reply_to;
+    const linked=references.get(ref);
+    if(linked&&linked.index<index){
+      const line=add(body,'p',e.kind==='action'?'本人填写的关联编号　':'引用　');
+      inspectButton(line,ref);
+      add(body,'div',referenceText(linked),'indent');
+      if(e.kind==='action'&&data?.source==='model'&&!Object.keys(fieldName).some(k=>data[k]?.includes(ref)))
+        add(body,'p','这个编号没有出现在本次提供的见闻、旧事、日记或提醒中。','sub');
+    }else add(body,'p','无法核对引用 '+ref,'sub');
+  }
+  if(e.revises)links(body,'修正原判断',[e.revises]);
+  if(e.actor&&(e.about||recipient(e)||e.delegate))pairHistory(body,e.actor,e.about||recipient(e)||e.delegate);
+  if(e.action==='route'){
+    const attempts=frame.events.filter(x=>x.action==='route'&&x.id!==id);
+    links(body,'同轮接线记录',attempts.map(x=>x.id));
+    if(e.ok){
+      const rows=prefix.filter(x=>x.action==='route'&&x.ok&&x.details.lines.toSorted().join()===e.details.lines.toSorted().join());
+      const changed=count(rows,(v,i)=>i>0&&v.actor!==rows[i-1].actor);
+      add(body,'h3','相同线路组合 · 截至所选时点');
+      add(body,'p',rows.length+' 天 · '+distinct(rows.map(r=>r.actor))+' 名操作人 · 相邻记录换人 '+changed+' 次。');
+      const names=new Map();
+      for(const r of rows)group(names,r.actor,r.id);
+      for(const [rid,ids] of names)links(body,nameOf(rid),ids);
+      add(body,'p','重复结果仅供查找惯例。是否共同商定、是否存在委托，还需核对原话。','sub');
+    }
+  }
+  if(e.kind==='death'){
+    const last=prefix.filter(x=>x.day<=frame.day&&x.day>frame.day-7);
+    const acts=last.filter(x=>x.action&&x.actor===e.actor);
+    const meals=last.filter(x=>x.kind==='night'&&x.actor===e.actor);
+    const attempts=last.filter(x=>x.action==='give'&&recipient(x)===e.actor);
+    add(body,'h3','最后七个模拟日');
+    add(body,'p','缺餐 '+count(meals,x=>!x.ate)+' 晚。'+acts.length+' 次行动中有 '+count(acts,x=>x.action==='wait')+' 次选择等候。其他居民向其交粮 '+attempts.length+' 次，成功 '+count(attempts,isGift)+' 次。');
+    links(body,'用餐',meals.map(x=>x.id));
+    links(body,'本人行动',acts.map(x=>x.id));
+    links(body,'对方交粮',attempts.map(x=>x.id));
+    const next=prefix.filter(x=>x.day>frame.day&&x.ok&&x.details?.container==='estate:'+e.actor);
+    links(body,'遗留物存取',next.map(x=>x.id));
+  }
+  if(data&&action){
+    add(body,'h3','这次选择之前');
+    if(data.source==='model'){
+      add(body,'p','当时同地　'+(data.nearby.map(nameOf).join('、')||'独处'),'sub');
+      if(data.outcome){
+        const o=data.outcome;
+        add(body,'p','本人背包已空，连续缺餐 '+o.days_hungry+' 晚。'+(o.hunger_limit?'已告知连续 '+o.hunger_limit+' 晚缺餐会死亡。':''),'indent');
+      }
+      if(data.calls>1)add(body,'p','本次决策含 '+(data.calls-1)+' 次格式修正。','sub');
+      if(data.lookup)add(body,'p','本人查阅公告　'+data.lookup+' · '+(data.bulletin?.length||0)+' 条匹配','sub');
+      for(const [key,label] of Object.entries(fieldName))links(body,label,data[key]);
+      const people=Object.entries(data.contacts||{});
+      if(people.length){
+        const block=add(body,'details','');
+        add(block,'summary','当时提供的个人往来记录 · '+people.length+' 人');
+        for(const [rid,bond] of people){
+          const row=add(block,'p',nameOf(rid)+'　信任 '+bond.trust+'　交出 '+bond.given+' · 收到 '+bond.received+'　');
+          for(const ref of new Set([bond.evidence,bond.last_message,bond.last_heard,bond.last_delivery].filter(Boolean)))inspectButton(row,ref);
+        }
+      }
+    }else if(data.source)add(body,'p',data.source==='plan'?'延续本人较早的计划，本轮未调用模型。':'离线规则基准。');
+    if(data.receive_from?.length)add(body,'p','本人愿意接收　'+data.receive_from.map(nameOf).join('、'));
+    if(data.after)add(body,'p','本人设定 '+data.after+' 小时后再行动'+(data.watch?'，关注 '+data.watch:'')+'。');
+    if(action.id!==id)links(body,'同轮行动',[action.id]);
+    if(action.can_give){
+      add(body,'p','到达后同地且明确同意接收　'+Object.entries(action.can_give).map(([r,n])=>nameOf(r)+' 最多 '+n+' 份').join('、'),'indent');
+      add(body,'p','这是观察者按到场时库存和背包空间核算的机会。居民做决定时尚不知道其他人的同步选择。','sub');
+    }
+  }
+  if(isSpeech(e)){
+    const audience=e.audience===null?frame.order:e.audience;
+    if(audience){
+      const recipients=audience.filter(r=>r!==e.actor);
+      add(body,'h3','传达范围');
+      add(body,'p','送达　'+(recipients.map(nameOf).join('、')||'无其他收件人'),'sub');
+    }
+    const positions=new Map();
+    for(const {ev,index:i} of replies.get(id)||[]){
+      if(i>cursor||ev.kind!=='respond')continue;
+      if(ev.stance==='withdraw')positions.delete(ev.actor);
+      else positions.set(ev.actor,ev);
+    }
+    for(const side of ['support','oppose']){
+      const rows=[...positions.values()].filter(v=>v.stance===side);
+      links(body,'本版本仍'+stances[side],rows.map(r=>r.id));
+    }
+  }
+  const displays=(seen.get(id)||[]).filter(a=>a.index<=cursor);
+  const related=(replies.get(id)||[]).filter(a=>a.index<=cursor&&a.index>=index);
+  if(displays.length||related.length||isSpeech(e)){
+    add(body,'h3','之后发生了什么');
+    const byPerson=new Map();
+    for(const hit of displays)group(byPerson,hit.actor,hit);
+    if(byPerson.size){
+      const block=add(body,'details','');
+      add(block,'summary','曾进入 '+byPerson.size+' 人的决策输入（含本人）');
+      for(const [rid,rows] of byPerson){
+        const unique=new Set(rows.map(r=>r.id));
+        links(block,nameOf(rid)+' · '+unique.size+' 次',[...unique]);
+      }
+    }else add(body,'p','截至本轮未找到进入决策输入的记录。','sub');
+    add(body,'p','送达、进入模型输入和主动引用分别记录。是否采信仍需查看后续行为。','sub');
+    for(const link of related.slice(0,16)){
+      const line=add(body,'p','','indent');
+      inspectButton(line,link.ev.id);
+      add(line,'span',nameOf(link.ev.actor)+' · '+describe(link.ev));
+    }
+    if(related.length>16)links(body,'其他关联',related.slice(16).map(a=>a.ev.id));
+  }
+  if(e.actor){
+    const button=add(body,'button','转到第 '+frame.day+' 天的个人记录 →','trace');
+    button.onclick=()=>{
+      modal.close();
+      $('resident').value=e.actor;tab='全部';$('filter').value='';$('across').checked=false;
+      show(index);$('person').scrollIntoView({block:'start'});
+    };
+  }
+  if(!modal.open)modal.showModal();
+  modal.scrollTop=0;
+}
+$('endTrace').onclick=()=>$('traceDialog').close();
+$('backTrace').onclick=()=>{trail.pop();trace(trail.at(-1),true)};
+
 function renderEntry(e){
   const card=add($('entries'),'article','');
   const row=add(card,'div','','byline');
-  add(row,'small',(tab==='扩展'?'第 '+e.day+' 天':'')+slots[e.slot]);
-  const label={say:channels[e.channel],respond:'回应',rejected:'消息未送达',action:e.action==='invoke'?'使用扩展':'行动',extension:'扩展',birth:'出生',death:'死亡',care:'照护',night:'夜间结算'}[e.kind];
+  const f=rounds[references.get(e.id).index];
+  add(row,'small',tab==='扩展'||$('across').checked?date(f):time(f));
+  const label={reflection:'私人反思',say:channels[e.channel],respond:'回应',rejected:'消息未送达',action:e.action==='invoke'?'使用扩展':'行动',extension:'扩展',birth:'出生',death:'死亡',care:'照护',night:'夜间结算'}[e.kind];
   add(row,'span',label||e.kind,e.ok===false?'flag alert':'flag');
   if(e.actor){
     add(row,'button',nameOf(e.actor),'actor').onclick=()=>{
       $('resident').value=e.actor;
-      tab='全部';$('filter').value='';drawPerson();drawFeed();
+      tab='全部';$('filter').value='';page=0;research();drawPerson();drawFeed();
       $('person').scrollIntoView({block:'nearest'});
     };
   }
   add(row,'small',locationName(e.site)||'');
-  add(row,'small',e.id);
+  inspectButton(row,e.id);
   add(card,'p',describe(e),isSpeech(e)?'message':'');
+  if(e.kind==='extension'&&e.source){
+    const source=add(card,'details','');
+    add(source,'summary','查看 Python 源码 · '+e.tests+' 项测试及独立审核');
+    add(source,'p','审核意见　'+e.review);
+    add(source,'pre',e.source);
+  }
+  if(e.promise)add(card,'p','承诺 · '+proposalText(e.promise)+' · '+statusOf(e.id),'indent');
+  if(e.revises)links(card,'修正判断',[e.revises]);
   if(e.action==='invoke'){
     const {args,changes}=e.details;
     const info=add(card,'details','');
@@ -405,7 +880,7 @@ function renderEntry(e){
     for(const [key,value] of Object.entries(changes||{})) add(info,'p',key+'　'+JSON.stringify(value));
   }
   const linked=references.get(e.ref||e.reply_to);
-  if(linked&&linked.index<=cursor&&!(tab==='扩展'&&e.kind==='extension')) add(card,'div','↳ '+referenceText(linked),'indent');
+  if(linked&&linked.index<references.get(e.id).index&&!(tab==='扩展'&&e.kind==='extension')) add(card,'div','↳ '+referenceText(linked),'indent');
   const related=replies.get(e.id)?.filter(item=>item.index<=cursor);
   if(related?.length&&tab!=='扩展'){
     const group=add(card,'details','');
@@ -414,23 +889,26 @@ function renderEntry(e){
   }
   if(e.intent) add(card,'p','意图　'+e.intent,'sub');
   if(e.need) add(card,'p','功能需求　'+e.need+(e.duplicate_of?' · 已并入 '+e.duplicate_of:''),'indent');
-  const source=e.need?(e.duplicate_of||e.id):references.get(e.id).source;
+  const source=e.need?(e.duplicate_of||e.id):references.get(e.id).requestId;
+  const inspect=add(card,'button',e.kind==='action'?'查看当时的选择 →':'追踪证据 →','trace');
+  inspect.onclick=()=>trace(e.id);
   if(source&&(tab!=='扩展'||!$('request').value)) add(card,'button','追踪需求 '+source+' →','trace').onclick=()=>follow(source);
 }
 function drawFeed(extend=false){
   if(!extend) limit=40;
-  const id=$('resident').value;
   const query=$('filter').value.trim().toLowerCase();
   const history=tab==='扩展';
-  $('heading').textContent=history?'能力历程':'当日记录';
+  const across=$('across').checked;
+  $('past').hidden=history;
+  $('heading').textContent=history?'能力历程':across?'跨日记录':'当日记录';
   $('scope').hidden=!history;
-  const matches=(history?changes:events).filter(e=>(!id||e.actor===id||recipient(e)===id||e.provider===id||e.parents?.includes(id))&&filters[tab](e)&&
+  const matches=(history?changes:across?prefix:events).filter(e=>personal(e)&&filters[tab](e)&&
     (!query||[e.id,e.ref,e.reply_to,e.intent,e.need,e.reason,e.actor,nameOf(e.actor),locationName(e.site),describe(e)].join(' ').toLowerCase().includes(query)));
   for(const b of $('tabs').children) b.setAttribute('aria-pressed',String(b.textContent===tab));
   $('count').textContent=matches.length+' 条';
   $('entries').replaceChildren();
   for(const e of matches.slice(0,limit)) renderEntry(e);
-  if(!matches.length) add($('entries'),'article',(history?'截至本轮':'当日截至所选时段')+'没有匹配的记录。','sub');
+  if(!matches.length) add($('entries'),'article',(history||across?'截至本轮':'当日截至所选时段')+'没有匹配的记录。','sub');
   $('more').hidden=matches.length<=limit;
 }
 function drawPerson(){
@@ -441,7 +919,32 @@ function drawPerson(){
   $('profile').replaceChildren();
   add($('profile'),'p',$('resident').value+' · '+p.age+' 岁 · '+(p.alive?locationName(p.site):'已故'),'sub');
   add($('profile'),'p','随身粮食 '+p.food+' 份　体力 '+p.energy);
-  add($('profile'),'p',p.goal);
+  add($('profile'),'p','目标　'+p.goal);
+  if(p.outlook&&p.outlook!==p.goal)add($('profile'),'p','看法　'+p.outlook);
+  const id=$('resident').value;
+  const notes=prefix.filter(e=>e.actor===id&&e.kind==='reflection'&&e.ok);
+  if(notes.length){
+    const block=add($('profile'),'details','');
+    add(block,'summary','私人日记 · '+notes.length+' 条');
+    for(const e of notes.toReversed()){
+      const row=add(block,'p','第 '+e.day+' 天 · ');
+      inspectButton(row,e.id);
+      add(row,'span',e.note);
+    }
+  }
+  const opinions=new Map();
+  for(const e of prefix){
+    if(e.kind==='reflection'&&e.ok&&e.about&&(e.actor===id||e.about===id))
+      opinions.set(e.actor+'/'+e.about,e);
+  }
+  if(opinions.size){
+    const block=add($('profile'),'details','');block.open=true;
+    add(block,'summary','有依据的个人判断 · '+opinions.size+' 个方向');
+    for(const e of opinions.values()){
+      const row=add(block,'p',nameOf(e.actor)+' → '+nameOf(e.about)+'　'+(e.trust_now>0?'+':'')+e.trust_now+'　');
+      inspectButton(row,e.id);
+    }
+  }
 }
 
 function timeline(){
@@ -473,13 +976,16 @@ function show(index){
   $('next').disabled=index===rounds.length-1;
   $('day').value=frame.day;
   $('slot').replaceChildren();
-  for(const i of group) $('slot').add(new Option('截至'+slots[rounds[i].slot],i));
+  for(const i of group) $('slot').add(new Option('截至 '+time(rounds[i]),i));
   $('slot').value=index;
   const id=$('resident').value;
   $('resident').replaceChildren(new Option('全岛居民',''));
   for(const [rid,p] of Object.entries(frame.residents)) $('resident').add(new Option(rid+' · '+p.name,rid));
   if(frame.residents[id]) $('resident').value=id;
-  events=group.filter(i=>i<=cursor).flatMap(i=>rounds[i].events.map(e=>({...e,slot:rounds[i].slot})));
+  prefix=rounds.slice(0,index+1).flatMap(f=>f.events.map(e=>({...e,slot:f.slot,day:f.day})));
+  events=prefix.filter(e=>e.day===frame.day);
+  page=0;
+  compare();research();
   const nights=events.filter(e=>e.kind==='night');
   const care=events.filter(e=>e.kind==='care');
   const harvests=events.filter(e=>e.action==='harvest'&&e.ok);
@@ -506,6 +1012,9 @@ function show(index){
     add(bar,'i','').style.width=(qty/24*100)+'%';
     add($('farms'),'span',qty);
   }
+  const policy={off:'关闭',auto:'自动',review:'人工审核'};
+  $('seed').textContent='初始 '+meta.population+' 人　种子 '+meta.seed+
+    (frame.extensions?'　工具开发 '+policy[frame.extensions]:'')+(meta.hunger_feedback?'　缺餐反馈':'');
   drawDaily();timeline();drawExtensions();drawPerson();drawFeed();
 }
 $('issue').onchange=()=>{readIssue();fold(false)};
@@ -514,10 +1023,11 @@ $('prev').onclick=()=>show(cursor-1);
 $('next').onclick=()=>show(cursor+1);
 $('day').onchange=()=>show(days.get(Number($('day').value)).at(-1));
 $('slot').onchange=()=>show(Number($('slot').value));
-$('resident').onchange=()=>{drawPerson();drawFeed()};
+$('resident').onchange=()=>{page=0;research();drawPerson();drawFeed()};
+$('across').onchange=()=>drawFeed();
 $('request').onchange=()=>drawFeed();
 $('filter').oninput=()=>drawFeed();
 $('more').onclick=()=>{limit+=40;drawFeed(true)};
-show(cursor);
+selectRun(0);
 </script>
 </html>

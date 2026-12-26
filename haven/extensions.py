@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from .rules import apply, RuleError
+from . import program, rules, timing
 
 
 def collect(world, events):
@@ -42,11 +42,13 @@ def take_updates(world):
 
 def review(world, ref, decision, reason):
     project = world.get("projects", {}).get(ref)
-    required = {"approved": "proposed", "rejected": "proposed", "disabling": "released"}
+    required = {"approved": "proposed", "rejected": "proposed", "disabling": "released", "enabling": "disabled"}
     if not project or project["stage"] != required[decision]:
         raise ValueError(f"{ref} 不能执行此审核操作")
     if decision == "disabling":
         project["disable_reason"] = reason
+    elif decision == "enabling":
+        transition(world, ref, "approved", reason)
     else:
         transition(world, ref, decision, reason)
 
@@ -57,8 +59,14 @@ def publish(world):
         if "disable_reason" in project:
             transition(world, ref, "disabled", project.pop("disable_reason"))
         elif project["stage"] == "approved":
-            project.update(version=1, records={}, released_day=world["day"])
+            project.setdefault("records", {})
+            project.update(version=1, released_day=world["day"])
+            timing.released(world, project)
             transition(world, ref, "released", project["spec"]["description"])
+            if "source" in project["spec"]:
+                world["extension_events"][-1].update(
+                    source=project["spec"]["source"], tests=len(project["tests"]),
+                    review=project["review"], operations=project["spec"]["operations"])
 
 
 def live(world):
@@ -70,14 +78,16 @@ def catalogue(world, actor):
     tools = {}
     for name, project in live(world).items():
         spec, records = project["spec"], project["records"]
-        operations = {op: {k: rule[k] for k in ("description", "from", "to", "by", "inputs")}
-                      for op, rule in spec["operations"].items()}
+        code = "source" in spec
+        keys = ("description", "inputs") if code else ("description", "from", "to", "by", "inputs")
+        operations = {op: {k: rule[k] for k in keys} for op, rule in spec["operations"].items()}
         # A burst of unrelated activity must not bury someone's invitation.
-        roles = {op["by"] for op in operations.values()} - {"any", "owner"}
+        roles = {"owner"} if code else {op["by"] for op in operations.values()} - {"any", "owner"}
         relevant = [key for key, row in records.items()
                     if any(row.get(role) == actor for role in roles)]
         recent = list(records)[-8:] + relevant[-8:]
         tools[name] = {"description": spec["description"], "operations": operations,
+                       "runtime": "python" if code else "rules",
                        "released_day": project["released_day"],
                        "records": {key: records[key] for key in recent}}
         if actor in project.get("requesters", {}):
@@ -85,7 +95,7 @@ def catalogue(world, actor):
     return deepcopy(tools)
 
 
-def invoke(tools, action, event, active, day, touched):
+def invoke(tools, action, event, active, day, touched, *, world, available, locked):
     name, operation, args = action.get("name"), action.get("operation"), action.get("args")
     event["details"] = details = {"name": name, "operation": operation, "args": args}
     if not isinstance(name, str) or name not in tools:
@@ -95,11 +105,14 @@ def invoke(tools, action, event, active, day, touched):
     key = args.get("id") if isinstance(args, dict) else None
     if isinstance(key, str) and (name, key) in touched:
         return "record_busy"
-    try:
-        changes = apply(project["spec"], project["records"], operation, args,
-                        actor=event["actor"], day=day, site=event["site"], active=active)
-    except RuleError as exc:
-        return str(exc)
-    details["changes"] = changes
+    if "source" in project["spec"]:
+        try:
+            details.update(program.apply(world, project, event["actor"], action, active, available, locked))
+        except program.Refusal as exc:
+            details["result"] = str(exc)
+            return "tool_refused"
+    else:
+        details["changes"] = rules.apply(project["spec"], project["records"], operation, args,
+                                         actor=event["actor"], day=day, site=event["site"], active=active)
     touched.add((name, key))
     return ""
