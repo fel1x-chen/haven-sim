@@ -47,6 +47,8 @@ def observation(world: dict, actor: str) -> dict:
         view.update(deepcopy(objects.visible(world, actor)))
     if actor in world.get("alarms", {}):
         view["wake"] = world["alarms"][actor].copy()
+    if actor in world.get("routines", {}):
+        view["routines"] = deepcopy(world["routines"][actor])
     view["self"]["outlook"] = person.get("outlook", person["goal"])
     if "temperament" in person:
         view["self"]["temperament"] = person["temperament"].copy()

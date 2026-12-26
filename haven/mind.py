@@ -18,7 +18,9 @@ def review_reason(view):
     results = [r for r in view["results"] if (r["day"], r["hour"]) >= (current["day"], current["hour"])]
     if len(results) >= 2 and all("reason" in r for r in results[-2:]):
         return "failed"
-    if len(results) >= 3 and len({(r["site"], r["action"]) for r in results[-3:]}) == 1:
+    last = results[-3:]
+    if (len(last) == 3 and len({(r["site"], r["action"]) for r in last}) == 1
+            and not any("sent" in r for r in last)):
         return "repeated"
 
 

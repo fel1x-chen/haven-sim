@@ -8,6 +8,18 @@ from tests.test_society import USAGE, WAIT, say, step
 
 
 class EvidenceTests(TestCase):
+    def test_pack_explains_which_way_food_moved_only_to_people_with_evidence(self):
+        w = new_world(3)
+        step(w, R001={"site": "factory1", "action": {"type": "make", "name": "Shelf", "materials": {"wood": 1}}})
+        for op, direction in (("pack", "背包 → O1"), ("unpack", "O1 → 背包")):
+            action = {"type": "handle", "item": "O1", "operation": op, "qty": 1}
+            frame = step(w, R001={"site": "camp", "action": action}, R002={"site": "camp"}, R003={"site": "north"})
+            ref = next(e["id"] for e in frame["events"] if e.get("action") == "handle")
+            for rid in ("R001", "R002"):
+                payload = brains._payload(engine.observation(w, rid))
+                self.assertIn(direction, payload["item_food_transfers"][ref])
+            self.assertNotIn("item_food_transfers", brains._payload(engine.observation(w, "R003")))
+
     def test_local_claim_and_failed_action_remain_distinct_even_in_a_crowd(self):
         w = new_world(5)
         trial = {"type": "put", "container": "square", "item": "food", "qty": 1}

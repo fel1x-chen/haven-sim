@@ -66,14 +66,21 @@ def _decisions(archive, world, metadata, workers, policy):
             intent = _baseline(engine.observation(world, actor), metadata["seed"])
             intent["_input"] = {"source": "baseline"}
         else:
-            requests[actor] = engine.observation(world, actor)
-            requests[actor]["development"] = policy
-            if metadata.get("autonomy"):
-                # Keep every option, without putting the same bed or farm first for everyone.
-                rng = Random("sites:" + actor)
-                rng.shuffle(requests[actor]["sites"])
-                rng.shuffle(requests[actor]["farms"])
-            continue
+            view = engine.observation(world, actor)
+            routine = view.get("routines", {}).get(world["slot"])
+            if (routine and actor not in reviews and not mind.review_reason(view)
+                    and not view.keys() & {"wake", "lookup", "recall"}):
+                intent = {"site": routine["site"], "action": routine["action"],
+                          "_input": {"source": "routine", "origin": routine["origin"]}}
+            else:
+                view["development"] = policy
+                if metadata.get("autonomy"):
+                    # Keep every option, without putting the same bed or farm first for everyone.
+                    rng = Random("sites:" + actor)
+                    rng.shuffle(view["sites"])
+                    rng.shuffle(view["farms"])
+                requests[actor] = view
+                continue
         archive.record(actor, intent, {})
         intents[actor] = intent
 
@@ -136,7 +143,7 @@ def execute(archive: Archive, rounds: int | None, workers: int = 4, progress=Non
         for actor in sorted(intents):
             intent = intents[actor]
             choice = intent.pop("_input", {})
-            for key in ("receive_from", "after", "watch", "watch_board", "pursuit", "rethink"):
+            for key in ("receive_from", "after", "watch", "watch_board", "repeat", "pursuit", "rethink"):
                 if key in intent:
                     choice[key] = intent[key]
             choices[actor] = choice

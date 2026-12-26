@@ -100,6 +100,8 @@ A seed fixes the initial conditions and settlement order. Fresh model responses 
 
 Regular decision times are 06:00, 12:00, and 20:00. A resident may combine a `plan` of up to six regular turns with an `after` deadline measured from the original decision. The deadline cancels remaining steps. When the plan ends early, the resident waits until the deadline. A direct message, a failed action, an empty food bag or a self-selected `watch_board` keyword can interrupt the schedule. Planned steps use no model calls. Extra wake-ups, reviews, corrections and newspaper editing can add calls.
 
+Residents see the time until each upcoming regular turn. They may set `repeat` to run the same operation at that time for 1–30 more days, or set it to zero to cancel all routines. The engine settles each attempt afresh. Messages and consent are never copied. An interruption or a new goal review clears routines. Conversation while waiting no longer counts as a reason to trigger an extra review.
+
 | Option | Effect |
 | --- | --- |
 | `--rounds N` | Advance by a number of settlement rounds, including event-driven wake-ups. Use in place of `--days`. |

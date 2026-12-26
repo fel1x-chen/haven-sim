@@ -189,6 +189,16 @@ class PrivateAims(unittest.TestCase):
         self.assertNotIn("goal", decision)
         self.assertEqual(usage["calls"], 2)
 
+    def test_review_cannot_copy_its_own_evidence_type_or_deadline(self):
+        w = new_world(1)
+        engine.resolve(w, {"R001": WAIT | {"pursuit": start(w)}}, 17)
+        answer = REVIEW | {"basis": "witness", "trigger": "failed", "day": 1, "hour": 6, "review_day": 90}
+        with patch("haven.brains.request_json", return_value=(answer, USAGE)) as ask:
+            review, _ = brains.review(engine.observation(w, "R001"))
+        self.assertEqual(ask.call_count, 1)
+        self.assertEqual((review["basis"], review["hour"], review["review_day"]), ("personal", 12, 4))
+        self.assertNotIn("trigger", review)
+
     def test_failure_and_repetition_offer_review_without_forcing_a_change(self):
         w = new_world(1)
         bad = WAIT | {"site": "A", "action": {"type": "take", "container": "A", "qty": 1, "item": "food"}}

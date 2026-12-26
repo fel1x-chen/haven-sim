@@ -941,7 +941,10 @@ function trace(id,back=false){
           for(const ref of new Set([bond.evidence,bond.last_message,bond.last_heard,bond.last_delivery].filter(Boolean)))inspectButton(row,ref);
         }
       }
+    }else if(data.source==='routine'){
+      links(body,'执行本人先前设定的日常操作，本轮未调用模型',[data.origin]);
     }else if(data.source)add(body,'p',data.source==='plan'?'延续本人较早的计划，本轮未调用模型。':'离线规则基准。');
+    if(data.repeat!==undefined)add(body,'p',data.repeat?'本人选择未来 '+data.repeat+' 天的同一时段重复本次操作，遇到打断或复盘会取消。':'本人取消日常操作。');
     if(data.receive_from?.length)add(body,'p','本人愿意接收　'+data.receive_from.map(nameOf).join('、'));
     if(data.after)add(body,'p','本人设定 '+data.after+' 小时后再做决定'+(data.watch?'，关注工具 '+data.watch:'')+(data.watch_board?'，关注公告中的“'+data.watch_board+'”':'')+'。');
     if(action.id!==id&&!isSpeech(e))links(body,'同轮行动',[action.id]);
@@ -1160,7 +1163,7 @@ function drawRoster(){
         $('residentCard').scrollIntoView({block:'nearest'});
     };
     const source=f.choices?.[id]?.source;
-    const label=!p.alive?'已故':p.age<18?'未成年':source==='plan'?'执行计划':source==='model'?'自主决策':
+    const label=!p.alive?'已故':p.age<18?'未成年':source==='plan'?'执行计划':source==='routine'?'日常操作':source==='model'?'自主决策':
       source==='baseline'?'规则决策':f.choices?'本轮未唤醒':'未记录';
     const method=add(row,'td','');
     add(method,'span',p.age<18?'—':meta.mode==='baseline'?'离线规则':meta.model,'model');
