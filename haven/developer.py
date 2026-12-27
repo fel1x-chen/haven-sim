@@ -17,9 +17,9 @@ resident 在运行时就是字符串，示例 'R002'，与 ctx['actor'] 同类�
 id 每次隐含必填，不列入 inputs。禁止假设一次可读取其他实例、所有居民或替别人同意。
 可选的真实作用：
 - ctx['proof'] 默认 None。本人可在行动顶层指定自己的既往成功动作编号 proof。引擎提供该回执 id/day/slot/actor/site/action/details，harvest 数量在 details.qty，route 实际接通的农场在 details.lines。手填信息只能标为主张。
-- ctx['reserve'] 为本实例实际存粮，ctx['food'] 是本人明确选择本次存入的份数，负数是取出，默认0。要成交，代码须在返回对象额外写入完全相同的 food，否则只允许0。引擎核对实际余粮和背包，禁止透支。分配或返还条件由代码检查。
+- ctx['reserve'] 为本实例实际存粮，ctx['food'] 是本人明确选择本次存入的份数，负数是取出，默认0。要成交，代码须在返回对象额外写入完全相同的 food，否则只允许0。引擎核对实际余粮和个人存粮，禁止透支。分配或返还条件由代码检查。
 - ctx['materials'] 为自愿投入的现场原料字典，ctx['items'] 为自愿出示的手中实物，按物品编号索引。返回对象可额外给 product 为英文物品名，消耗上述材料和空物品重组为一件新物品。物料、体力和容量均由引擎核对。不能凭名称发放收益。
-- 居民可用 device 指定自己持有的本工具制成品。ctx['device'] 默认 None，指定时含 id、name、holder、food、capacity 等，不能同时列入 items。ctx['pack'] 为本人同意从背包向该物品装粮的份数，负数表示取出，默认0。程序可按实物状态拒绝操作，成功时须原样返回 pack。授权随持有权转移，普通手动存取仍可用。
+- 居民可用 device 指定自己持有的本工具制成品。ctx['device'] 默认 None，指定时含 id、name、holder、food、capacity 等，不能同时列入 items。ctx['pack'] 为本人同意从个人存粮向该物品装粮的份数，负数表示取出，默认0。程序可按实物状态拒绝操作，成功时须原样返回 pack。授权随持有权转移，普通手动存取仍可用。
 只定义函数，不导入模块，不访问文件、系统、网络，不使用浮点数、集合、随机数、递归或全局状态。用 pop 代替 del。可用普通方法、循环、列表、字典。
 支持内置函数 abs all any bool dict enumerate int len list max min range reversed round sorted str sum tuple zip isinstance。
 tests 是连续的独立轮次。可用 R001 到 R006，初始各有3份粮。默认第1天下午 square。测试中 ctx['farms'] 是 ['A','B','C','D','E']，lines 是 ['B','C']。每天早上重置接线，只有上午能接线，未接入的农场不通电。优先使用 ctx 中的实况，勿要求用户手填已有信息。

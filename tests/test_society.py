@@ -31,6 +31,20 @@ def message(frame):
 
 
 class ExperienceTests(unittest.TestCase):
+    def test_one_way_contact_outlasts_proximity_without_implying_reciprocity(self):
+        w = new_world(3)
+        w["long_memory"] = False
+        step(w, R001={"message": say("Hello", channel="direct", to="R002")})
+        for _ in range(14):
+            step(w, R001={"site": "north"})
+        a = engine.observation(w, "R001")["contacts"]["R002"]
+        b = engine.observation(w, "R002")["contacts"]["R001"]
+        self.assertEqual((a["outgoing"], b["incoming"], b["trust"]), (1, 1, 0))
+        self.assertNotIn("incoming", a)
+        self.assertEqual(engine.observation(w, "R003")["contacts"], {})
+        step(w, R002={"message": say("Hi", channel="direct", to="R001")})
+        self.assertEqual(engine.observation(w, "R001")["contacts"]["R002"]["incoming"], 1)
+
     def test_an_unsubstantiated_rating_does_not_replace_the_actual_action(self):
         w = new_world(2)
         f = step(w, R001={"action": GIVE, "reflection": {"about": "R002", "trust": 1, "note": "no source"}},
@@ -171,7 +185,7 @@ class AgreementTests(unittest.TestCase):
         self.assertIn("R001", w["stances"][proposal])
         self.assertNotIn("reminders", engine.observation(w, "R002"))
         self.assertEqual(step(w)["commitments"], [])
-        self.assertEqual([p["food"] for p in w["residents"].values()], [2, 2, 2])
+        self.assertEqual([p["food"] for p in w["residents"].values()], [3, 3, 3])
 
     def test_explicit_promises_wake_the_author_and_compare_real_results(self):
         for action, accept, status in [(GIVE, True, "fulfilled"), (GIVE, False, "failed"),

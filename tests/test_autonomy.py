@@ -103,11 +103,11 @@ class PrivateAims(unittest.TestCase):
         msg = {"type": "say", "channel": "local", "text": "hi"}
         engine.resolve(w, {"R001": WAIT | {"message": msg}, "R002": WAIT | {"site": "north"}}, 17)
         records = engine.observation(w, "R001")["results"]
-        self.assertEqual([r["food"] for r in records], [5, 4])
+        self.assertEqual([r["food"] for r in records], [5, 5])
         self.assertEqual(records[1]["local_others"], 0)
         self.assertEqual(records[1]["sent"], "local")
         self.assertEqual(records[1]["site"], "square")
-        self.assertEqual(w["residents"]["R001"]["site"], "camp")
+        self.assertEqual(w["residents"]["R001"]["site"], "square")
 
     def test_named_contact_and_firsthand_result_survive_a_flood_of_talk(self):
         w = new_world(9)
@@ -196,14 +196,14 @@ class PrivateAims(unittest.TestCase):
     def test_a_bad_bed_choice_settles_in_the_world(self):
         w = new_world(1)
         w["slot"] = "night"
-        choice = WAIT | {"site": "camp", "action": {"type": "rest"}}
+        choice = WAIT | {"site": "square", "action": {"type": "rest"}}
         with patch("haven.brains.request_json", return_value=(choice, USAGE)) as ask:
             intent, _ = brains.decide(engine.observation(w, "R001"))
         self.assertEqual(ask.call_count, 1)
         f = engine.resolve(w, {"R001": intent}, 17)
         self.assertEqual(f["events"][0]["reason"], "invalid_bed")
         self.assertFalse(f["events"][1]["bed"])
-        self.assertEqual(w["residents"]["R001"]["energy"], 75)
+        self.assertEqual(w["residents"]["R001"]["energy"], 85)
 
     def test_no_goal_and_no_automatic_reward_for_reported_completion(self):
         w = new_world(1)
@@ -230,7 +230,7 @@ class PrivateAims(unittest.TestCase):
         self.assertEqual((review["basis"], review["hour"], review["review_day"]), ("personal", 12, 4))
         self.assertNotIn("trigger", review)
 
-    def test_failure_and_repetition_offer_review_without_forcing_a_change(self):
+    def test_failure_offers_review_but_quiet_time_is_not_a_failure(self):
         w = new_world(1)
         bad = WAIT | {"site": "A", "action": {"type": "take", "container": "A", "qty": 1, "item": "food"}}
         engine.resolve(w, {"R001": bad | {"pursuit": start(w)}}, 17)
@@ -244,7 +244,9 @@ class PrivateAims(unittest.TestCase):
         self.assertIsNone(mind.review_reason(engine.observation(w, "R001")))
         for _ in range(2):
             engine.resolve(w, {"R001": WAIT}, 17)
-        self.assertEqual(mind.review_reason(engine.observation(w, "R001")), "repeated")
+        quiet = engine.observation(w, "R001")
+        self.assertIsNone(mind.review_reason(quiet))
+        self.assertEqual(mind.review_reason(quiet | {"provisioned": False}), "repeated")
         self.assertEqual(w["residents"]["R001"]["goal"], ORIGIN["goal"])
         w["day"] = 4
         self.assertEqual(mind.review_reason(engine.observation(w, "R001")), "scheduled")

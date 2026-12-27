@@ -28,7 +28,7 @@ def visible(world, actor):
     view = {
         "workshops": list(world["materials"]),
         "materials_here": world["materials"].get(site, {}),
-        "carried_weight": _load(world, actor),
+        **({} if world.get("provisioned") else {"carried_weight": _load(world, actor)}),
         "objects": {key: item for key, item in world["objects"].items()
                     if item["holder"] == actor or item["site"] == site},
     }
@@ -40,6 +40,11 @@ def visible(world, actor):
 def _require(condition, code):
     if not condition:
         raise RuleError(code)
+
+
+def check_food(world, balance):
+    _require(balance >= 0, "insufficient_food")
+    _require(world.get("provisioned") or balance <= 12, "bag_full")
 
 
 def _load(world, actor):
@@ -83,7 +88,10 @@ def make(world, actor, action, name, available, locked, tool=None, *, aid=None):
     for obj in inputs.values():
         recipe.update(obj["parts"])
     _require(recipe, "missing_materials")
-    _require(_load(world, actor) + sum(parts.values()) <= 8, "load_limit")
+    if world.get("provisioned"):
+        _require(recipe.total() <= 8, "item_too_large")
+    else:
+        _require(_load(world, actor) + sum(parts.values()) <= 8, "load_limit")
     base = 2 * recipe.total()
     cost = skills.cost(world, actor, "make", base, aid)
     _require(person["energy"] >= cost, "exhausted")
@@ -120,7 +128,7 @@ def handle(world, actor, action, intents, locked):
     details = {"item": key, "name": obj["name"], "operation": op}
     if op == "take":
         _require(obj["site"] == site, "unavailable_item")
-        _require(_load(world, actor) + mass <= 8, "load_limit")
+        _require(world.get("provisioned") or _load(world, actor) + mass <= 8, "load_limit")
         obj.update(holder=actor, site=None)
     else:
         _require(obj["holder"] == actor, "item_not_held")
@@ -131,7 +139,7 @@ def handle(world, actor, action, intents, locked):
             _require(isinstance(target, str) and target in intents and target != actor, "invalid_recipient")
             _require(world["residents"][target]["site"] == site, "recipient_absent")
             _require(actor in intents[target].get("receive_from", []), "no_consent")
-            _require(_load(world, target) + mass <= 8, "load_limit")
+            _require(world.get("provisioned") or _load(world, target) + mass <= 8, "load_limit")
             obj["holder"] = target
             details.update(to=target, food=obj["food"])
         elif op == "dismantle":
@@ -146,7 +154,7 @@ def handle(world, actor, action, intents, locked):
             _require(type(n) is int and n > 0, "invalid_goods")
             change = n if op == "pack" else -n
             _require(0 <= obj["food"] + change <= obj["capacity"], "item_capacity")
-            _require(0 <= person["food"] - change <= 12, "insufficient_food" if change > 0 else "bag_full")
+            check_food(world, person["food"] - change)
             person["food"] -= change
             obj["food"] += change
             details["qty"] = n

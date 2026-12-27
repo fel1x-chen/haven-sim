@@ -23,6 +23,7 @@ class ExchangeTests(TestCase):
         self.assertTrue(settle(self.w, actions, list(actions))[0]["ok"])
 
     def test_private_offer_can_be_accepted_later_while_seller_is_asleep(self):
+        self.w["residents"]["R001"]["food"] = 12
         first = step(self.w, R001={"action": OFFER, "after": 24, "message": say("Hello", channel="local")},
                      R002={"site": "north"})
         deal = next(e for e in first["events"] if e["actor"] == "R001" and e["kind"] == "action")
@@ -33,10 +34,30 @@ class ExchangeTests(TestCase):
         second = step(restored, R002={"action": ACCEPT})
         self.assertFalse(any(e["actor"] == "R001" for e in second["events"]))
         self.assertEqual(restored["objects"]["O1"]["holder"], "R002")
-        self.assertEqual([r["food"] for r in restored["residents"].values()], [5, 1, 3])
+        self.assertEqual([r["food"] for r in restored["residents"].values()], [14, 1, 3])
         self.assertFalse(exchange.visible(restored, "R002"))
         self.assertEqual(deal["details"]["status"], "open")
         self.assertNotIn("X1", json.dumps(engine.observation(restored, "R003")))
+
+    def test_product_size_does_not_limit_what_a_buyer_can_own(self):
+        def buyer_action(action):
+            intents = waiting(self.w, "factory1")
+            intents["R002"]["action"] = action
+            return settle(self.w, intents, list(intents))[1]
+
+        make = {"type": "make", "name": "Table", "materials": {"metal": 8}}
+        self.assertTrue(buyer_action(make)["ok"])
+        step(self.w, R001={"action": OFFER})
+        self.assertTrue(buyer_action(ACCEPT)["ok"])
+        self.assertTrue(buyer_action(make | {"materials": {"wood": 1}})["ok"])
+        for op in ("drop", "take"):
+            self.assertTrue(buyer_action({"type": "handle", "operation": op, "item": "O1"})["ok"])
+        oversized = {"type": "make", "name": "Cabinet", "items": ["O1", "O2"]}
+        self.assertEqual(buyer_action(oversized)["reason"], "item_too_large")
+        view = engine.observation(self.w, "R002")
+        self.assertNotIn("carried_weight", view)
+        self.assertEqual(set(view["objects"]), {"O1", "O2", "O3"})
+        self.assertEqual(view["objects"]["O2"]["capacity"], 16)
 
     def test_credit_is_not_auto_collected_and_may_be_repaid_once_after_due_date(self):
         step(self.w, R001={"action": OFFER | {"due": 3}})
@@ -84,6 +105,7 @@ class ExchangeTests(TestCase):
                 actions = waiting(w)
                 actions["R002"]["action"] = ACCEPT
                 if reason == "bag_full":
+                    w.pop("provisioned")
                     people["R001"]["food"] = 11
                 if reason == "insufficient_food":
                     people["R002"]["food"] = 1

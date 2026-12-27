@@ -38,7 +38,7 @@ def _transfer(world, intents, actor, action, stock, carried):
             return "no_consent"
         if carried[actor] < qty:
             return "insufficient_food"
-        if recipient["food"] + qty > 12:
+        if not world.get("provisioned") and recipient["food"] + qty > 12:
             return "bag_full"
         person["food"] -= qty
         recipient["food"] += qty
@@ -54,7 +54,7 @@ def _transfer(world, intents, actor, action, stock, carried):
     if kind == "take":
         if stock[box] < qty:
             return "insufficient_stock"
-        if person["food"] + qty > 12:
+        if not world.get("provisioned") and person["food"] + qty > 12:
             return "bag_full"
         stock[box] -= qty
         stores[box] -= qty
@@ -83,7 +83,8 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
     fields = farms(world)
     events = []
     workers = Counter()
-    beds = set()
+    provisioned = world.get("provisioned")
+    beds = {p["home"] for p in people.values() if p.get("home")}
     staffed = False
     transfers = []
     exchanges = []
@@ -133,7 +134,19 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         elif kind in ("take", "put", "give"):
             transfers.append(event)
         elif kind == "rest":
-            if slot != "night":
+            if provisioned:
+                home = None if site == "camp" else site
+                if (home and not home.startswith("H")) or action.get("bed", site) != site:
+                    event["reason"] = "invalid_bed"
+                elif home in beds and home != person["home"]:
+                    event["reason"] = "bed_taken"
+                else:
+                    beds.discard(person["home"])
+                    person["home"] = home
+                    if home:
+                        beds.add(home)
+                    event["details"] = {"bed": home}
+            elif slot != "night":
                 event["reason"] = "wrong_slot"
             elif not site.startswith("H") or action.get("bed") != site:
                 event["reason"] = "invalid_bed"
@@ -189,7 +202,7 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
     for target in order:
         for giver in intents[target].get("receive_from", []):
             if giver in by_actor and giver != target and people[giver]["site"] == people[target]["site"]:
-                qty = min(carried[giver], 12 - carried[target])
+                qty = carried[giver] if provisioned else min(carried[giver], 12 - carried[target])
                 if qty > 0:
                     by_actor[giver].setdefault("can_give", {})[target] = qty
 
@@ -197,7 +210,7 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         site = event["site"]
         person = people[event["actor"]]
         qty = 6 if site in world["lines"] else 4
-        overflow = max(0, person["food"] + qty - 12)
+        overflow = 0 if provisioned else max(0, person["food"] + qty - 12)
         person["food"] += qty - overflow
         world["stores"][site] += overflow
         event["details"].update(qty=qty, overflow=overflow)
@@ -239,6 +252,13 @@ def settle(world: dict, intents: dict, order: list[str]) -> list[dict]:
         if learning and event["ok"]:
             skills.practice(person, event)
         if slot != "night" or not person["alive"]:
+            continue
+        if provisioned:
+            home = person["home"]
+            person["site"] = home or person["site"]
+            person["energy"] = min(100, person["energy"] + (20 if home else 15))
+            nights.append({"kind": "night", "actor": actor, "site": person["site"],
+                           "ate": True, "meal": "basic", "bed": bool(home)})
             continue
         bed = event["action"] == "rest" and event["ok"]
         if not bed:

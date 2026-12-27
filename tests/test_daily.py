@@ -11,8 +11,8 @@ from haven.population import new_world
 USAGE = {"prompt_tokens": 350, "completion_tokens": 126}
 
 
-def day():
-    world = new_world(2)
+def day(*, provisioned=True):
+    world = new_world(2, provisioned=provisioned)
     world["demography"] = "fixed"
     wait = {"site": "square", "action": {"type": "wait"}}
     board = {"type": "say", "channel": "board", "text": "周日有空一起观星吗？"}
@@ -64,6 +64,8 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(speech["refs"], [ref])
         self.assertIn("Grace Miller", speech["body"])
         self.assertIn("“周日有空一起观星吗？”", speech["body"])
+        self.assertIn("公告板新增 2 条", edition["summary"])
+        self.assertNotIn("缺餐", edition["summary"])
         self.assertEqual(frames, original)
 
     def test_unverified_editor_copy_is_replaced_without_losing_token_usage(self, request):
@@ -105,7 +107,7 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(story["refs"], [response["id"]])
 
     def test_partial_quiet_day_needs_no_editor(self, request):
-        frames, _, _ = day()
+        frames, _, _ = day(provisioned=False)
         edition, usage = daily.build(frames[-1:], use_model=True)
         self.assertEqual((edition["stories"], usage), ([], {}))
         self.assertIn("结余 58 份", edition["summary"])
@@ -113,7 +115,7 @@ class DailyTests(unittest.TestCase):
         request.assert_not_called()
 
     def test_offline_reports_real_harvest_missed_meal_and_death(self, request):
-        w = new_world(2)
+        w = new_world(2, provisioned=False)
         w["residents"]["R002"]["food"] = 0
         w["deaths"] = {"R002": 1}
         wait = {"site": "square", "action": {"type": "wait"}}
@@ -123,4 +125,19 @@ class DailyTests(unittest.TestCase):
         text = daily.markdown(1, edition)
         for value in ("世界日报", "第 1 天", "日终人口 1 人", "缺餐 1 人", "收获 4 份", "结余 60 份", "Ethan Brooks"):
             self.assertIn(value, text)
+        request.assert_not_called()
+
+    def test_public_record_grant_uses_settled_permissions_only(self, request):
+        world = new_world(2)
+        wait = {"site": "square", "action": {"type": "wait"}}
+        create = {"type": "record", "operation": "create", "name": "Sky", "text": "已移交管理权"}
+        grant = {"type": "record", "operation": "grant", "id": "C1", "resident": "R002", "right": "write"}
+        frames = [resolve(world, {"R001": wait | {"action": a}, "R002": wait}, 7) for a in (create, grant, grant)]
+        edition, _ = daily.build(frames, use_model=False)
+        self.assertIn("写入公共记录 1 次", edition["summary"])
+        story, = edition["stories"]
+        self.assertIn("Grace Miller 授予 Ethan Brooks 编辑权", story["body"])
+        event, = [e for e in frames[1]["events"] if e.get("action") == "record"]
+        self.assertEqual(story["refs"], [event["id"]])
+        self.assertNotIn("已移交管理权", daily.markdown(1, edition))
         request.assert_not_called()

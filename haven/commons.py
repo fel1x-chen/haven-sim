@@ -3,7 +3,7 @@
 from copy import deepcopy
 import re
 
-from . import mind, timing
+from . import mind, objects, timing
 from .population import active_ids
 from .rules import _require, _text
 
@@ -45,8 +45,19 @@ def visible(world, actor):
     records = world.get("commons", {})
     here = world["residents"][actor]["site"]
     recent = list(records)[-3:]
-    return {key: deepcopy(r) for key, r in records.items()
-            if key in recent or r["site"] == here or actor == r["owner"] or actor in r["rights"]}
+    shown = {key: r for key, r in records.items()
+             if key in recent or r["site"] == here or actor == r["owner"] or actor in r["rights"]}
+    if world.get("provisioned") and world.get("inquiry") and len(shown) > 6:
+        query = world["residents"][actor].get("lookup", "").strip().casefold()
+
+        def priority(key):
+            r = shown[key]
+            exact = query in (key.casefold(), r["version"].casefold())
+            match = query in r["name"].casefold() or query in r["text"].casefold()
+            return exact, match, int(r["version"][1:])
+
+        return {key: deepcopy(shown[key]) for key in sorted(shown, key=priority, reverse=True)[:6]}
+    return deepcopy(shown)
 
 
 def publish(world, event, view, source):
@@ -139,7 +150,7 @@ def apply(world, actor, action, changed, carried):
         else:
             qty = action["qty"]
             _require(record["food"] >= qty, "insufficient_stock")
-            _require(person["food"] + qty <= 12, "bag_full")
+            objects.check_food(world, person["food"] + qty)
             record["food"] -= qty
             person["food"] += qty
     changed.add(key)

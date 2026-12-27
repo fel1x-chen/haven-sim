@@ -26,9 +26,7 @@ def _digest(frames):
     missed = [e for e in meals if not (e["ate"] if e["kind"] == "night" else e["qty"])]
     harvested = [e for e in events if e.get("action") == "harvest" and e["ok"]]
     yield_total = sum(e["details"]["qty"] for e in harvested)
-    summary = (f"日终人口 {end['population']} 人，今日出生 {len(births)} 人，死亡 {len(deaths)} 人。"
-               f"全岛收获 {yield_total} 份粮食，消耗 {len(meals) - len(missed)} 份，"
-               f"结余 {end['stock']} 份。夜间缺餐 {len(missed)} 人。")
+    summary = f"日终人口 {end['population']} 人，今日出生 {len(births)} 人，死亡 {len(deaths)} 人。"
     facts, board = [], []
 
     def fact(title, body, sources):
@@ -43,6 +41,7 @@ def _digest(frames):
             fact(f"今日有 {len(group)} 人{verb}", f"{names}{count} 于今日{verb}。", group)
 
     uses = {}
+    writes = 0
     for e in events:
         kind = e["kind"]
         if kind == "extension" and e["stage"] in ("released", "disabled"):
@@ -59,6 +58,20 @@ def _digest(frames):
                 fact(f"{label} 完工", f"位于 {e['site']} 的设施已装配 {d['work']} 份材料。", [e])
             elif d["operation"] == "dismantle":
                 fact(f"{label} 拆除", f"拆下的 {sum(d['parts'].values())} 份材料留在 {e['site']}。", [e])
+        elif end.get("provisioned") and e.get("action") == "record" and e["ok"]:
+            d = e["details"]
+            op = d["operation"]
+            if op in ("create", "write"):
+                writes += 1
+            elif op in ("grant", "revoke", "transfer"):
+                owner = end["residents"][e["actor"]]["name"]
+                target = end["residents"][d["resident"]]["name"]
+                if op == "transfer":
+                    body = f"{owner} 将管理权移交给 {target}。"
+                else:
+                    right = "编辑权" if d["right"] == "write" else "取粮权"
+                    body = f"{owner} 授予 {target} {right}。" if op == "grant" else f"{owner} 撤销了 {target} 的{right}。"
+                fact(f"公共记录 {d['id']} 权限变更", body, [e])
         elif (kind == "say" and e["channel"] == "board") or (kind == "respond" and e.get("public")):
             name = end["residents"][e["actor"]]["name"]
             verb = "在公告板写道"
@@ -67,6 +80,12 @@ def _digest(frames):
                 verb = f"对公开发言 {e['ref']} {verb}。"
             quote = f"“{_short(e['text'])}”" if e["text"] else ""
             board.append({"title": f"公告板 · {name}", "body": f"{name} {verb}{quote}", "refs": [e["id"]]})
+
+    if end.get("provisioned"):
+        summary += f"公告板新增 {len(board)} 条发言和表态，居民写入公共记录 {writes} 次。"
+    else:
+        summary += (f"全岛收获 {yield_total} 份粮食，消耗 {len(meals) - len(missed)} 份，"
+                    f"结余 {end['stock']} 份。夜间缺餐 {len(missed)} 人。")
 
     for name, actions in uses.items():
         ids = {e["details"]["args"]["id"] for e in actions}

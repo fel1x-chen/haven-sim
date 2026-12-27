@@ -27,7 +27,7 @@ class TimeTests(unittest.TestCase):
         self.assertEqual(world["plans"], {"R003": [WAIT]})
 
     def test_night_settlement_does_not_require_a_decision(self):
-        world = new_world(1)
+        world = new_world(1, provisioned=False)
         world["residents"]["R001"]["food"] = 1
         resolve(world, {"R001": WAIT | {"after": 72}}, 1)
         self.assertEqual(timing.due(world), [])

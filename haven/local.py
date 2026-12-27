@@ -27,6 +27,9 @@ def _review(payload):
 def _action(view):
     learning = "effort" in view
     text = {"type": "string", "minLength": 1}
+    name = {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9 _-]{0,47}$"}
+    note = text | {"maxLength": 240}
+    keyword = text | {"maxLength": 64}
     number = {"type": "integer"}
     strings = {"type": "array", "items": text}
     data = {"type": "object", "additionalProperties": True}
@@ -46,13 +49,13 @@ def _action(view):
         action("take", container=text, **food), action("put", container=text, **food),
         action("give", to=text, **food),
         _object({"type": {"const": "use"}, **operation, "device": text}, args=data, **aid),
-        _object({"type": {"const": "make"}, "name": text}, **parts, **aid),
+        _object({"type": {"const": "make"}, "name": name}, **parts, **aid),
         _object({"type": {"const": "handle"}, "item": text, **operation}, to=text, qty=number),
         _object({"type": {"const": "exchange"}, "operation": {"const": "offer"},
                  "to": text, "item": text, "qty": number, "until": number}, due=number),
         action("exchange", operation={"enum": ["cancel", "accept", "repay"]}, id=text),
-        _object({"type": {"const": "record"}, "operation": {"const": "create"}, "name": text, "text": text}, **source),
-        _object({"type": {"const": "record"}, "operation": {"const": "write"}, "id": text, "text": text}, **source),
+        _object({"type": {"const": "record"}, "operation": {"const": "create"}, "name": name, "text": note}, **source),
+        _object({"type": {"const": "record"}, "operation": {"const": "write"}, "id": keyword, "text": note}, **source),
         action("record", operation={"enum": ["grant", "revoke"]}, id=text, resident=text,
                right={"enum": ["write", "withdraw"]}),
         action("record", operation={"const": "transfer"}, id=text, resident=text),
@@ -61,14 +64,22 @@ def _action(view):
                 device=text, pack=number, food=number, proof=text, **parts),
     ]}
     core = {"site": site, "action": act}
-    options = {"expect": text, "message": data, "receive_from": strings,
+    evidence = {"source": text, "proof": text, "promise": data}
+    speech = {"reply_to": text, "delegate": text, "suggested": {"type": "array", "items": data}, **evidence}
+    message = {"anyOf": [
+        _object({"type": {"const": "say"}, "channel": {"enum": ["board", "local"]}, "text": text}, **speech),
+        _object({"type": {"const": "say"}, "channel": {"const": "direct"}, "to": text, "text": text}, **speech),
+        _object({"type": {"const": "respond"}, "ref": text,
+                 "stance": {"enum": ["support", "oppose", "withdraw"]}}, text=text, **evidence),
+    ]}
+    options = {"expect": note, "message": message, "receive_from": strings,
                "co_parent": {"type": ["string", "null"]}, "need": text}
     refs = list(records) + [n["id"] for n in view.get("journal", []) if n["id"] not in records]
     if refs:
         options["ref"] = {"enum": refs}
     if learning:
         act["anyOf"].extend([
-            action("build", operation={"const": "start"}, name=text, materials=data),
+            action("build", operation={"const": "start"}, name=name, materials=data),
             action("build", operation={"const": "add"}, id=text, item=text),
             _object({"type": {"const": "build"}, "operation": {"const": "work"}, "id": text},
                     tool=text, **aid),
@@ -83,10 +94,13 @@ def _action(view):
         examples = [k for k, e in records.items() if mind.example_for(e, view["self"]["id"])]
         if examples:
             options["learn_from"] = {"enum": examples}
+    reflection = _object({"note": note}, outlook=note, ref=text, about=text, revises=text,
+                         trust={"enum": [-1, 0, 1]})
     return _object({"intent": text, **core}, **options,
                    plan={"type": "array", "items": future, "maxItems": 6},
-                   after=number, watch=text, watch_board=text, repeat=number,
-                   reflection=data, lookup=text, recall=text, rethink={"type": "boolean"})
+                   after=number | {"minimum": 1, "maximum": 168}, watch=text, watch_board=keyword,
+                   repeat=number | {"minimum": 0, "maximum": 30},
+                   reflection=reflection, lookup=keyword, recall=keyword, rethink={"type": "boolean"})
 
 
 def response_format(payload):

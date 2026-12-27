@@ -73,7 +73,7 @@ def apply(world, project, actor, action, active, available, locked):
     _require(old["reserve"] + food >= 0, "empty_reserve")
     if device:
         _require(0 <= device["food"] + pack <= device["capacity"], "item_capacity")
-    _require(0 <= person["food"] - food - pack <= 12, "insufficient_food" if food + pack > 0 else "bag_full")
+    objects.check_food(world, person["food"] - food - pack)
 
     # No mutation until all output and account checks have passed. make validates before committing.
     details = {"result": result["text"]}

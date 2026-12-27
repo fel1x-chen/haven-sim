@@ -16,6 +16,17 @@ class RecordSourceTests(TestCase):
     def setUp(self):
         self.w = new_world(3)
 
+    def test_lookup_recovers_an_older_record_only_within_accessible_records(self):
+        for i in range(8):
+            step(self.w, R001=record("create", name=f"Note {i}", text=f"Text {i}"))
+        latest = engine.observation(self.w, "R002")["commons"]
+        self.assertEqual(len(latest), 6)
+        self.assertNotIn("C1", latest)
+        step(self.w, R002={"lookup": "C1"}, R003={"lookup": "C1", "site": "north"})
+        self.assertEqual(engine.observation(self.w, "R002")["commons"]["C1"]["text"], "Text 0")
+        self.assertNotIn("C1", engine.observation(self.w, "R003")["commons"])
+        self.assertEqual(len(self.w["commons"]), 8)
+
     def test_simultaneous_copy_keeps_the_version_the_reader_saw(self):
         w = self.w
         root = message(step(w, R001={"message": say("Maybe six.")}))

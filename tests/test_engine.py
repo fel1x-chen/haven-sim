@@ -42,7 +42,7 @@ class EngineTests(unittest.TestCase):
             days.append(frame)
         self.assertEqual(w, clone)
         self.assertEqual((w["day"], w["slot"]), (4, "am"))
-        self.assertEqual(days[-1]["stock"], 81)
+        self.assertEqual(days[-1]["stock"], 90)
         self.assertEqual(snapshot, json.dumps(first))
         ids = [e["id"] for frame in days for e in frame["events"]]
         self.assertEqual(len(ids), len(set(ids)))
@@ -100,7 +100,7 @@ class EngineTests(unittest.TestCase):
         self.assertNotIn("R001", memory_text(w, "R003"))
 
     def test_birth_death_and_care_conserve_food(self):
-        w = new_world(3)
+        w = new_world(3, provisioned=False)
         w["demography"] = "fixed"
         w["slot"] = "night"
         w["births"] = [{"day": 1, "parents": ["R001", "R002"]}]

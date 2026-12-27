@@ -17,7 +17,7 @@ def review_reason(view):
     if len(results) >= 2 and all("reason" in r for r in results[-2:]):
         return "failed"
     last = results[-3:]
-    if (len(last) == 3 and len({(r["site"], r["action"]) for r in last}) == 1
+    if (not view.get("provisioned") and len(last) == 3 and len({(r["site"], r["action"]) for r in last}) == 1
             and not any("sent" in r for r in last)):
         return "repeated"
 
@@ -302,7 +302,11 @@ def remember(world, events):
                         bond["heard"] = bond.get("heard", 0) + 1
                         bond["last_heard"] = e["id"]
             if other and other != actor and (audience is None or other in audience):
-                for bond in (_bond(world, actor, other), _bond(world, other, actor)):
+                sender, recipient = _bond(world, actor, other), _bond(world, other, actor)
+                if world.get("provisioned"):
+                    sender["outgoing"] = sender.get("outgoing", 0) + 1
+                    recipient["incoming"] = recipient.get("incoming", 0) + 1
+                for bond in (sender, recipient):
                     bond["messages"] += 1
                     bond["last_message"] = e["id"]
 
@@ -518,6 +522,8 @@ def recall(world, actor, nearby):
         if world.get("learning"):
             _examples(person, actor, result)
     if world.get("relationships", True):
+        if world.get("provisioned"):
+            relevant.update(rid for rid, c in contacts.items() if c.get("messages"))
         ranked = sorted(contacts.keys() & relevant, key=lambda rid: (rid in focus, rid in here,
                         contacts[rid]["last_day"], abs(contacts[rid]["trust"]), rid), reverse=True)
         result["contacts"] = {rid: contacts[rid] for rid in ranked[:6]}

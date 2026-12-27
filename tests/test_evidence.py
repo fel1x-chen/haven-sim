@@ -31,7 +31,7 @@ class EvidenceTests(TestCase):
             self.assertNotIn("R002", branch["residents"]["R001"].get("contacts", {}))
 
     def test_returning_after_a_long_absence_recalls_a_failure_and_allows_revision(self):
-        w = new_world(1)
+        w = new_world(1, provisioned=False)
         w["demography"] = "fixed"
         aim = {"interest": "shelter", "tradeoff": "travel", "day": 1, "hour": 6, "review_day": 20}
         bed = {"site": "H01", "action": {"type": "rest", "bed": "H01"}}
@@ -111,7 +111,7 @@ class EvidenceTests(TestCase):
     def test_pack_explains_which_way_food_moved_only_to_people_with_evidence(self):
         w = new_world(3)
         step(w, R001={"site": "factory1", "action": {"type": "make", "name": "Shelf", "materials": {"wood": 1}}})
-        for op, direction in (("pack", "背包 → O1"), ("unpack", "O1 → 背包")):
+        for op, direction in (("pack", "个人存粮 → O1"), ("unpack", "O1 → 个人存粮")):
             action = {"type": "handle", "item": "O1", "operation": op, "qty": 1}
             frame = step(w, R001={"site": "camp", "action": action}, R002={"site": "camp"}, R003={"site": "north"})
             ref = next(e["id"] for e in frame["events"] if e.get("action") == "handle")
@@ -217,7 +217,7 @@ class EvidenceTests(TestCase):
         self.assertEqual(engine.observation(w, "R001")["experiences"][0]["id"], ref)
 
     def test_dynamic_conditions_follow_the_stable_prefix_and_each_result_is_sent_once(self):
-        w = new_world(1)
+        w = new_world(1, provisioned=False)
         aim = {"interest": "time", "tradeoff": "attention", "day": 1, "hour": 6, "review_day": 4}
         first = step(w, R001={"pursuit": aim, "intent": "unrealized thought"})
         ref = first["events"][0]["id"]

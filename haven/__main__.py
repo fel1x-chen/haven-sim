@@ -55,9 +55,9 @@ def _parser():
     run.add_argument("--population", type=_positive, default=100, help="初始人口 1 至 100，默认 100")
     run.add_argument("--seed", type=int, default=42, help="随机种子，默认 42")
     run.add_argument("--fixed", action="store_true", help="关闭自然出生和死亡")
-    run.add_argument("--local-model", help="本机 OpenAI 兼容服务中的模型名，默认全员本地")
-    run.add_argument("--local-count", type=_positive, help="随机选取的本地初始居民数，其余使用 DeepSeek")
-    run.add_argument("--local-port", type=_positive, help="本机 127.0.0.1 的服务端口，默认 8080")
+    run.add_argument("--local-model", action="append", help="本机模型名，多模型按顺序重复指定模型、人数、端口")
+    run.add_argument("--local-count", action="append", type=_positive, help="各本地模型的初始居民数，其余使用 DeepSeek")
+    run.add_argument("--local-port", action="append", type=_positive, help="各模型在 127.0.0.1 的端口，单模型默认 8080")
     run.add_argument("--memory", choices=["long", "recent"], default="long", help="回忆旧事或只提供近期经历")
     run.add_argument("--no-relationships", action="store_true", help="不向居民提供往来和个人信任摘要")
     mode = run.add_mutually_exclusive_group()
@@ -77,12 +77,14 @@ def _residents(world, metadata):
             model = "已故"
         elif p["age"] < world["population_rules"]["adult_age"]:
             model = "尚未独立决策"
-        elif runner.is_local(metadata, rid):
-            model = "本地 · " + metadata["local"]["model"]
+        elif local := runner.local_for(metadata, rid):
+            model = "本地 · " + local["model"]
         elif metadata.get("thinking"):
             model += "（思考模式）"
+        housing = (f"住处 {p['home'] or '基础住宿'}" if world.get("provisioned")
+                   else f"连续缺餐 {p['days_hungry']} 晚")
         print(f"{rid} {p['name']} · {model} · {p['age']} 岁 · {p['site']} · "
-              f"粮食 {p['food']} · 体力 {p['energy']} · 连续缺餐 {p['days_hungry']} 晚")
+              f"存粮 {p['food']} · 体力 {p['energy']} · {housing}")
         if p.get("temperament"):
             print("  " + "　".join(f"{k} {v}" for k, v in p["temperament"].items()))
         if p.get("skills"):
@@ -190,23 +192,33 @@ def main(argv=None):
                 "population": args.population, "seed": args.seed, "thinking": args.thinking,
             }
             if args.local_model:
-                count = args.local_count or args.population
-                if args.baseline or count > args.population or (args.local_port or 8080) > 65535:
+                counts = args.local_count or [args.population]
+                ports = args.local_port or [8080]
+                if not len(args.local_model) == len(counts) == len(ports):
+                    parser.error("多模型请为每个 --local-model 依次指定 --local-count 和 --local-port。")
+                count = sum(counts)
+                if args.baseline or count > args.population or max(ports) > 65535:
                     parser.error("本地模型不能与 --baseline 同用，人数不能超过人口，端口需在 1–65535 内。")
                 residents = Random(f"models:{args.seed}").sample(range(1, args.population + 1), count)
-                metadata["local"] = {"model": args.local_model, "port": args.local_port or 8080,
-                                     "residents": sorted(f"R{i:03d}" for i in residents)}
+                groups = []
+                for model, port, size in zip(args.local_model, ports, counts):
+                    groups.append({"model": model, "port": port,
+                                   "residents": sorted(f"R{i:03d}" for i in residents[:size])})
+                    residents = residents[size:]
+                if len(groups) == 1:
+                    metadata["local"] = groups[0]
+                else:
+                    metadata["local_groups"] = groups
                 if count == args.population:
                     if args.thinking or args.extensions not in (None, "off"):
                         parser.error("全本地模式不调用 DeepSeek 思考或工具开发。")
-                    metadata.update(mode="local", model=args.local_model)
+                    metadata.update(mode="local", model=" + ".join(args.local_model))
                 else:
                     metadata["mode"] = "mixed"
             elif args.local_count or args.local_port:
                 parser.error("请用 --local-model 指定本地模型。")
             if not args.baseline:
                 metadata["extensions"] = args.extensions or ("off" if args.local_model else "review")
-                metadata["hunger_feedback"] = True
                 metadata["autonomy"] = True
                 metadata["grounded"] = True
             elif args.extensions not in (None, "off"):
@@ -245,7 +257,7 @@ def main(argv=None):
                 span = f"{args.rounds} 轮" if args.rounds else f"{args.days} 天"
                 model = metadata["model"]
                 if metadata["mode"] == "mixed":
-                    model += " + " + metadata["local"]["model"]
+                    model += " + " + " + ".join(g["model"] for g in runner.local_groups(metadata))
                 print(f"Haven · {model}　推进 {span}　存档 {args.db}", flush=True)
                 runner.execute(archive, args.rounds, args.workers,
                                progress=lambda frame: _progress(frame, editions), policy=args.extensions, days=args.days)
@@ -268,11 +280,14 @@ def main(argv=None):
             print(f"累计 {len(history)} 轮　居民模型调用 {usage['calls']} 次　"
                   f"输入 {usage['prompt_tokens']} tokens　输出 {usage['completion_tokens']} tokens")
             inputs = [c["usage"] for f in history for rid, c in f.get("choices", {}).items()
-                      if "usage" in c and not runner.is_local(metadata, rid)]
-            if metadata["mode"] == "mixed":
-                local = [c["usage"] for f in history for rid, c in f["choices"].items()
-                         if "usage" in c and runner.is_local(metadata, rid)]
-                for group, label in ((local, "本地"), (inputs, "DeepSeek")):
+                      if "usage" in c and not runner.local_for(metadata, rid)]
+            if metadata["mode"] == "mixed" or "local_groups" in metadata:
+                labels = [(g, "本地" if "local" in metadata else g["model"]) for g in runner.local_groups(metadata)]
+                if metadata["mode"] == "mixed":
+                    labels.append((None, "DeepSeek"))
+                for provider, label in labels:
+                    group = [c["usage"] for f in history for rid, c in f["choices"].items()
+                             if "usage" in c and runner.local_for(metadata, rid) is provider]
                     print(f"{label} 居民 {sum(u.get('calls', 1) for u in group)} 次调用　"
                           f"输入 {sum(u['prompt_tokens'] for u in group)} tokens　"
                           f"输出 {sum(u['completion_tokens'] for u in group)} tokens")

@@ -72,7 +72,7 @@ def _resolve(world, actor, action, carried, locked):
     qty = deal["qty"]
     if pay_now:
         _require(carried[buyer] >= qty, "insufficient_food")
-        _require(people[seller]["food"] + qty <= 12, "bag_full")
+        objects.check_food(world, people[seller]["food"] + qty)
     if op == "accept":
         # Acceptance authorizes just this handover, never a general receive_from.
         give = {"operation": "give", "item": deal["item"], "to": buyer}

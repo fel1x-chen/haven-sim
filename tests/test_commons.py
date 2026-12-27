@@ -46,6 +46,7 @@ class CommonsTests(unittest.TestCase):
         self.assertEqual(view["rights"], {})
 
     def test_reserve_is_local_conserved_and_serialized(self):
+        self.w["residents"]["R002"]["food"] = 12
         self.act("R001", "grant", resident="R002", right="withdraw")
         self.act("R003", "deposit", site="camp", qty=2, error="wrong_site")
         self.act("R003", "deposit", qty=2)
@@ -55,7 +56,7 @@ class CommonsTests(unittest.TestCase):
         events = settle(self.w, actions, ["R002", "R001", "R003"])
         self.assertEqual([e["reason"] for e in events], ["", "record_busy", ""])
         self.assertEqual(self.w["commons"]["C1"]["food"], 0)
-        self.assertEqual([p["food"] for p in self.w["residents"].values()], [3, 5, 1])
+        self.assertEqual([p["food"] for p in self.w["residents"].values()], [3, 14, 1])
         self.act("R001", "withdraw", qty=1, error="insufficient_stock")
 
     def test_bad_updates_do_not_mutate_or_lock_the_record(self):
@@ -75,6 +76,7 @@ class CommonsTests(unittest.TestCase):
         self.assertEqual([e["reason"] for e in events], ["not_authorized", ""])
 
     def test_death_preserves_grants_then_releases_unreachable_food_at_its_site(self):
+        stock = engine.stock(self.w)
         self.w["deaths"] = {"R001": 1, "R002": 2}
         step(self.w, R001=record("grant", resident="R002", right="withdraw"))
         step(self.w, R003=record("deposit", qty=2))
@@ -88,6 +90,6 @@ class CommonsTests(unittest.TestCase):
         self.assertEqual((value["food"], value["rights"]), (0, {}))
         self.assertEqual(self.w["store_sites"]["estate:C1"], "square")
         self.assertEqual(self.w["stores"]["estate:C1"], 1)
-        self.assertEqual(engine.stock(self.w), 85)
+        self.assertEqual(engine.stock(self.w), stock)
         result = step(self.w, R003=record("deposit", qty=1))
         self.assertEqual(result["events"][0]["reason"], "reserve_closed")

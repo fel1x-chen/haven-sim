@@ -9,7 +9,7 @@ from .settlement import farms, settle, sites
 
 
 RESIDENT_FIELDS = ("name", "age", "site", "food", "energy", "days_hungry", "goal", "outlook", "alive",
-                   "temperament", "parents", "carers", "co_parent", "skills")
+                   "temperament", "parents", "carers", "co_parent", "skills", "home")
 
 
 def stock(world: dict) -> int:
@@ -43,6 +43,12 @@ def observation(world: dict, actor: str) -> dict:
         view["commons"] = records
     if world.get("inquiry"):
         view["inquiry"] = True
+    if world.get("provisioned"):
+        view["provisioned"] = True
+        view["self"]["home"] = person["home"]
+        del view["self"]["days_hungry"]
+        if location.startswith("H"):
+            view["occupant"] = next((rid for rid, p in people.items() if p["home"] == location), None)
     if tools:
         view["tools"] = tools
     requests = [{"ref": ref, "need": p["need"], "stage": p["stage"], "note": p.get("note", "")}
@@ -68,7 +74,7 @@ def observation(world: dict, actor: str) -> dict:
         view["pursuit"] = person["pursuit"].copy()
         view["results"] = deepcopy(person["results"])
     view.update(mind.recall(world, actor, view["nearby"]))
-    if not person["food"]:
+    if not world.get("provisioned") and not person["food"]:
         actions = [e for e in view["memory"] if e["kind"] == "action" and e["actor"] == actor]
         view["outcome"] = {
             "recent_actions": [{k: e[k] for k in ("id", "action", "ok")} for e in actions[-3:]],
@@ -309,8 +315,8 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     world["next_event_id"] = first_id + len(events)
     extensions.collect(world, events)
     harvested = sum(e["details"]["qty"] for e in events if e.get("action") == "harvest" and e["ok"])
-    consumed = sum(e["ate"] for e in events if e["kind"] == "night")
-    consumed += sum(e["qty"] for e in events if e["kind"] == "care")
+    consumed = sum(e["ate"] for e in events if e["kind"] == "night" and e.get("meal") != "basic")
+    consumed += sum(e["qty"] for e in events if e["kind"] == "care" and e.get("meal") != "basic")
     after = stock(world)
     if before + harvested - consumed != after:
         raise RuntimeError("Food balance mismatch")
@@ -326,6 +332,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     return {
         "day": day, "slot": slot, "hour": hour, "decisions": len(due), "stock": after, "order": order,
         "population": sum(r["alive"] for r in people.values()),
+        **({"provisioned": True} if world.get("provisioned") else {}),
         "commitments": outcomes,
         **({"checks": deepcopy(checks)} if world.get("inquiry") else {}),
         **({"learning": lessons} if lessons else {}),

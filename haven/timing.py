@@ -114,7 +114,7 @@ def advance(world, decisions, events):
             plans.pop(actor, None)
             routines.pop(actor, None)
             continue
-        if person["food"] == 0:
+        if not world.get("provisioned") and person["food"] == 0:
             hits[actor] = {"reason": "hunger"}
         if actor in hits:
             plans.pop(actor, None)

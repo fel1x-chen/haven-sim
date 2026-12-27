@@ -55,6 +55,8 @@ class ProgramTests(unittest.TestCase):
                 self.assertEqual(engine.stock(self.world), 90)
 
     def test_signed_pool_is_conserved_and_overdraft_is_atomic(self):
+        self.world["residents"]["R002"]["food"] = 12
+        stock = engine.stock(self.world)
         body = """state['calls'] = state.get('calls',0)+1
     return {'state':state,'text':'ok','food':ctx['food']}"""
         self.assertTrue(self.invoke(body, food=2)["ok"])
@@ -63,8 +65,8 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(self.project["records"], snapshot)
         self.assertTrue(self.invoke(body, "R002", food=-2)["ok"])
         self.assertEqual(self.project["records"]["Pool"], {"owner": "R001", "reserve": 0, "data": {"calls": 2}})
-        self.assertEqual(engine.stock(self.world), 87)
-        self.assertEqual(self.world["residents"]["R002"]["food"], 4)
+        self.assertEqual(engine.stock(self.world), stock)
+        self.assertEqual(self.world["residents"]["R002"]["food"], 14)
 
     def test_verified_receipt_excludes_private_fields_and_other_actors(self):
         intents = waiting(self.world)
@@ -80,6 +82,7 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual((record["id"], record["details"]["qty"]), (ref, 4))
 
     def test_disable_and_restore_same_code_records_and_escrow(self):
+        stock = engine.stock(self.world)
         body = "return {'state':{'tag':'saved'}, 'text':'ok','food':ctx['food']}"
         self.assertTrue(self.invoke(body, food=2)["ok"])
         self.project.update(tests=[{}, {}, {}], review="checked")
@@ -89,14 +92,14 @@ class ProgramTests(unittest.TestCase):
             engine.resolve(self.world, waiting(self.world), 1)
         extensions.publish(self.world)
         self.assertEqual(extensions.live(self.world), {})
-        self.assertEqual(engine.stock(self.world), 87)
+        self.assertEqual(engine.stock(self.world), stock)
         extensions.review(self.world, "E0", "enabling", "resume")
         extensions.publish(self.world)
         restored = extensions.live(self.world)["Lab"]
         self.assertEqual(restored["spec"], original)
         self.assertEqual(restored["records"]["Pool"]["reserve"], 2)
         self.assertTrue(self.invoke(body, food=-2)["ok"])
-        self.assertEqual(engine.stock(self.world), 87)
+        self.assertEqual(engine.stock(self.world), stock)
 
     def test_material_and_account_changes_are_one_transaction(self):
         before = objects.matter(self.world)
@@ -119,6 +122,7 @@ class ProgramTests(unittest.TestCase):
 class ObjectTests(unittest.TestCase):
     def test_build_pack_give_die_recover_disassemble(self):
         world = new_world(2)
+        world["residents"]["R001"]["food"] = 20
         start = objects.matter(world)
 
         def act(actor, action, *, receive=False, site="factory1"):
@@ -144,6 +148,7 @@ class ObjectTests(unittest.TestCase):
         self.assertEqual(world["objects"]["O1"]["site"], "H01")
         self.assertTrue(act("R001", handle("take"), site="H01")["ok"])
         self.assertTrue(act("R001", handle("unpack", qty=2), site="H01")["ok"])
+        self.assertEqual(world["residents"]["R001"]["food"], 20)
         self.assertTrue(act("R001", handle("dismantle"), site="H01")["ok"])
         self.assertEqual(world["materials"]["H01"], {"metal": 1, "wood": 1})
         self.assertEqual(world["objects"], {})

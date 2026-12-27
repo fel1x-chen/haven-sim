@@ -4,7 +4,7 @@
 
 What happens when people with different interests remember the same exchange differently? Will a private arrangement survive a broken promise, a change of leadership, or the death of its founder?
 
-Haven starts with a population on a modern island. Residents have limited time, food, energy, information, and access to shared resources. They choose their own aims. The simulator assigns no jobs, quests, government, or collective objective. An experiment can end without a shared rule ever forming.
+Haven starts with a population on a modern island. Everyone has basic meals and shelter. Residents decide how to spend their time, what to make, and whether to get involved in each other's lives. They have limited energy, information, materials and access to shared facilities. The simulator assigns no jobs, quests, government, or collective objective. An experiment can end without a shared rule ever forming.
 
 In one run, Oliver Green built a balance from wood and metal. He decided to stop once he had either recorded a measurement or established that he could not get a reading. On day 23, the simulator reported that weighing was unavailable. Oliver noted the failure in his journal. The next morning he marked his experiment complete. The replay preserves both his judgment and the failed operation.
 
@@ -70,7 +70,13 @@ python -m haven run --population 20 --days 1 --seed 17 --local-model haven-qwen 
 python -m haven residents --db runs/mixed.db
 ```
 
-Use `--local-port` if your server listens on a port other than 8080. The archive saves the model, port and resident assignments for `resume`. Local requests run one at a time. In mixed runs, residents born later use DeepSeek once they reach adulthood. A failed local request pauses the run without switching that resident to the API.
+For multiple local models, give each one a name, count and port. This example uses a local server that can switch between two models on one GPU. It assigns five residents to each local model and ten to DeepSeek.
+
+```sh
+python -m haven run --population 20 --days 100 --seed 17 --local-model haven-4b --local-count 5 --local-port 18120 --local-model haven-8b --local-count 5 --local-port 18120 --db runs/life.db
+```
+
+Requests to the same port run serially in model groups. Separate ports can run in parallel. Each resident sees the same pre-round world through their own observations. The archive preserves assignments across restarts and branches. New adults use DeepSeek in mixed runs and the first group in fully local runs. A local request failure pauses the run without switching providers.
 
 ## Follow a resident
 
@@ -91,11 +97,16 @@ python -m haven report --db runs/island.db --output runs/replay.html
 1. **Set a direction.** On their first independent turn, each resident privately identifies what matters to them and what they are willing to give up. They may set an observable aim or leave it open. They do this before seeing the crowd or the action menu.
 2. **Act on a personal view.** A resident sees local conditions, messages, recent outcomes, and available memories. They can move, communicate, handle resources, design objects, make plans, and request a later wake-up. A resident can use `recall` to search their own history and `lookup` to search public messages.
 3. **Settle consequences.** Everyone decides from the same pre-round world. The engine settles contention in seeded order, checks consent and resource balances, then records what actually happened. A resident can try an unsupported operation on an item or device. The attempt costs a turn and produces a failure record without granting the item a new power.
-4. **Reconsider.** Residents choose when to review their aims. They can also request an earlier review. Repeated actions and failed attempts can prompt one. A review cites a visible event and can keep, revise, retire, or replace the aim. Residents can also change one temperament trait and explain how that experience affected them. Self-reported success carries no reward.
+4. **Reconsider.** Residents choose when to review their aims. They can request an earlier review, and consecutive failures can prompt one. A review cites a visible event and can keep, revise, retire, or replace the aim. Residents can also change one temperament trait and explain how that experience affected them. Self-reported success carries no reward.
 
 Residents can write a private prediction (`expect`) before acting. With long-term memory on, they can compare a recent attempt with one earlier success and one failure, including the time, place and object involved. Returning to a site can bring an old attempt back to mind. Residents can record their own explanations, revise them with new evidence or try the same thing again. The replay shows predictions alongside outcomes. Learning uses the existing decision and review calls.
 
-The population can change. Two adults who each choose the other as a co-parent may have a child after a waiting period. Children depend on carers for food and begin making their own decisions at 18. Starvation and old age can lead to death. The archive keeps past events and relationships visible to the observer.
+### Everyday life
+
+- **Basic needs.** Every night, adults and children receive a meal that cannot be stored or traded. Personal food stocks have no upper limit. They stay available for voluntary gifts, trades and shared reserves. Each crafted object still requires at most eight units of material and has its own storage capacity.
+- **Housing.** Everyone recovers 15 energy overnight where they are. A resident can use `rest` at a vacant house at any hour to make it their home. They return there automatically at night and recover 20 energy instead. Moving out via `rest` at `camp`, moving to a new house or dying releases the previous home. Others can visit.
+- **Relationships.** Residents can stay in touch after moving apart. Their contact summaries distinguish outgoing and incoming messages. No interaction is required. They can use `lookup` to find older accessible records by ID, name or text beyond the six most recent entries.
+- **Population.** Adults who each choose the other as a co-parent may have a child after a delay. Children begin deciding independently at 18. Residents can die of old age. Earlier archives keep their original food consumption, carrying limits, hunger and nightly bed allocation.
 
 ### What counts as evidence
 
@@ -155,9 +166,9 @@ python -m haven report --db runs/island.db --compare runs/alternate.db --output 
 
 ### Timing and options
 
-Regular decision times are 06:00, 12:00, and 20:00. A resident may combine a `plan` of up to six regular turns with an `after` deadline measured from the original decision. The deadline cancels remaining steps. When the plan ends early, the resident waits until the deadline. A direct message, a failed action, an empty food bag or a self-selected `watch_board` keyword can interrupt the schedule. Planned steps use no model calls. Extra wake-ups, reviews, corrections and newspaper editing can add calls.
+Regular decision times are 06:00, 12:00, and 20:00. A resident may combine a `plan` of up to six regular turns with an `after` deadline measured from the original decision. The deadline cancels remaining steps. When the plan ends early, the resident waits until the deadline. A direct message, a failed action or a self-selected `watch_board` keyword can interrupt the schedule. Planned steps use no model calls. Extra wake-ups, reviews, corrections and newspaper editing can add calls.
 
-Residents see the time until each upcoming regular turn. They may set `repeat` to run the same operation at that time for 1–30 more days, or set it to zero to cancel all routines. The engine settles each attempt afresh. Messages and consent are never copied. An interruption or a new goal review clears routines. Conversation while waiting no longer counts as a reason to trigger an extra review.
+Residents see the time until each upcoming regular turn. They may set `repeat` to run the same operation at that time for 1–30 more days, or set it to zero to cancel all routines. The engine settles each attempt afresh. Messages and consent are never copied. An interruption or a new goal review clears routines. Simply repeating an activity or spending time alone leaves that choice intact.
 
 | Option | Effect |
 | --- | --- |

@@ -39,6 +39,7 @@ class InventionTests(unittest.TestCase):
         step(self.w, R001=use("build", materials={"wood": 1}))
 
     def test_sandbox_controls_measured_output_and_use_follows_the_box(self):
+        self.w["residents"]["R002"]["food"] = 12
         stock, matter = engine.stock(self.w), objects.matter(self.w)
         step(self.w, R001=use("load", device="O1", pack=2))
         gift = {"type": "handle", "item": "O1", "operation": "give", "to": "R002"}
@@ -52,8 +53,8 @@ class InventionTests(unittest.TestCase):
         result = next(e for e in served["events"] if e["actor"] == "R002")
         self.assertEqual(result["details"]["device_food"], 1)
         self.assertEqual(self.project["records"]["test"]["data"], {"item": "O1", "operator": "R002"})
-        self.assertEqual(self.w["residents"]["R002"]["food"], 3)
-        self.assertEqual((engine.stock(self.w), objects.matter(self.w)), (stock - 2, matter))
+        self.assertEqual(self.w["residents"]["R002"]["food"], 13)
+        self.assertEqual((engine.stock(self.w), objects.matter(self.w)), (stock, matter))
 
     def test_unconsented_or_oversized_transfers_cannot_change_a_device_or_its_record(self):
         action = use("load", device="O1", pack=2)["action"]

@@ -39,12 +39,12 @@ class ScheduleTests(unittest.TestCase):
                 frames = archive.history()
                 self.assertEqual(frames[3]["choices"]["R001"], {"source": "routine", "origin": "E1"})
                 self.assertEqual([e.get("action") for e in frames[3]["events"]], ["take"])
-                self.assertEqual(frames[3]["residents"]["R001"]["food"], 4)
+                self.assertEqual(frames[3]["residents"]["R001"]["food"], 5)
                 self.assertEqual(frames[6]["choices"]["R001"]["source"], "model")
                 self.assertEqual(decide.call_count, 6)
 
     def test_message_failure_and_voluntary_cancellation_interrupt_the_routine(self):
-        for fields, other in (({"repeat": 0}, {}), ({"site": "H01", "action": {"type": "rest"}}, {}),
+        for fields, other in (({"repeat": 0}, {}), ({"site": "north", "action": {"type": "rest"}}, {}),
                               ({}, {"message": say("hi", channel="direct", to="R001")})):
             w = new_world(2)
             step(w, R001={"repeat": 2})
@@ -94,7 +94,7 @@ class ScheduleTests(unittest.TestCase):
 
     def test_failed_step_cancels_both_wait_and_plan(self):
         world = new_world(1)
-        invalid = {"site": "H01", "action": {"type": "rest", "bed": "H01"}}
+        invalid = {"site": "square", "action": {"type": "rest"}}
         step(world, R001={"after": 48, "plan": [invalid, WAIT]})
         engine.resolve(world, {"R001": invalid}, 1)
         self.assertEqual(world["plans"], {})

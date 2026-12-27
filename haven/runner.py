@@ -1,6 +1,7 @@
 """Run simultaneous decisions against a frozen world, with resumable model calls."""
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 from random import Random
 
 from . import brains, daily, developer, engine, extensions, mind, timing
@@ -29,19 +30,36 @@ def _baseline(view, seed):
     return {"site": person["site"], "action": {"type": "wait"}}
 
 
-def is_local(metadata, actor):
-    return metadata.get("mode") == "local" or actor in metadata.get("local", {}).get("residents", ())
+def local_groups(metadata):
+    if "local" in metadata:
+        return [metadata["local"]]
+    return metadata.get("local_groups", [])
+
+
+def local_for(metadata, actor):
+    groups = local_groups(metadata)
+    for group in groups:
+        if actor in group["residents"]:
+            return group
+    if metadata.get("mode") == "local":
+        return groups[0]
 
 
 def _answers(call, requests, workers, metadata):
     if not requests:
         return
     error = None
-    with ThreadPoolExecutor(max_workers=workers) as pool, ThreadPoolExecutor(max_workers=1) as local_pool:
+    with ThreadPoolExecutor(max_workers=workers) as pool, ExitStack() as stack:
+        servers = {port: stack.enter_context(ThreadPoolExecutor(max_workers=1))
+                   for port in {g["port"] for g in local_groups(metadata)}}
         futures = {}
-        for actor, view in requests.items():
-            if is_local(metadata, actor):
-                future = local_pool.submit(call, view, local=metadata["local"])
+        # A shared local endpoint may only fit one model in memory at a time.
+        routes = {actor: local_for(metadata, actor) for actor in requests}
+        for actor in sorted(requests, key=lambda r: routes[r]["model"] if routes[r] else "",
+                            reverse=call == brains.review):
+            view = requests[actor]
+            if local := routes[actor]:
+                future = servers[local["port"]].submit(call, view, local=local)
             else:
                 future = pool.submit(call, view, thinking=metadata["thinking"])
             futures[future] = actor

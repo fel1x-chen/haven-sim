@@ -34,7 +34,7 @@ def _snapshot(path):
 def _replay(db, through, saved, metadata, legacy):
     seed = metadata["seed"]
     world = new_world(metadata["population"], seed, learning=saved.get("learning", False),
-                      inquiry=saved.get("inquiry", False))
+                      inquiry=saved.get("inquiry", False), provisioned=saved.get("provisioned", False))
     world["demography"] = saved["demography"]
     for key in ("long_memory", "relationships"):
         if key in metadata:
@@ -73,6 +73,10 @@ def verify(path: Path) -> tuple[int, bool]:
             raise ValueError(f"第 {count} 轮后的时间或总存粮与存档不符")
         if saved.get("inquiry") and world.get("commons") != saved.get("commons"):
             raise ValueError(f"第 {count} 轮后的公开记录与存档不符")
+        if saved.get("provisioned") and any(
+                (r["home"], r["food"]) != (saved["residents"][rid]["home"], saved["residents"][rid]["food"])
+                for rid, r in world["residents"].items()):
+            raise ValueError(f"第 {count} 轮后的住处或个人存粮与存档不符")
         return count, legacy
 
 

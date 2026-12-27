@@ -10,6 +10,8 @@ from unittest.mock import patch
 from haven import brains
 from haven.__main__ import main
 from haven.archive import Archive
+from haven.engine import observation
+from haven.population import new_world
 from haven.verify import verify
 
 
@@ -72,6 +74,21 @@ class ModelRouting(unittest.TestCase):
         self.assertEqual(self.http.call_count, 3)
         main(["residents", "--db", str(self.db)])
         self.assertIn("本地 · small", self.out.getvalue())
+
+    def test_local_speech_is_optional_and_direct_messages_have_a_recipient(self):
+        world = new_world(2)
+        message = {"type": "say", "channel": "direct", "to": "R002", "text": "Later?"}
+        self.local.read.return_value = reply(WAIT | {"message": message})
+        decision, _ = brains.decide(observation(world, "R001"), local={"model": "small", "port": 8123})
+        self.assertEqual(decision["message"], message)
+        request = json.loads(self.http.return_value.request.call_args.args[2])
+        schema = request["response_format"]["json_schema"]["schema"]
+        self.assertNotIn("message", schema["required"])
+        variants = schema["properties"]["message"]["anyOf"]
+        direct, = [m for m in variants if m["properties"].get("channel") == {"const": "direct"}]
+        self.assertIn("to", direct["required"])
+        self.assertIn("reply_to", direct["properties"])
+        self.assertIn("免费基础餐", request["messages"][0]["content"])
 
     def test_local_failure_does_not_redirect_or_spend_a_cloud_request(self):
         os.environ["DEEPSEEK_API_KEY"] = "test"

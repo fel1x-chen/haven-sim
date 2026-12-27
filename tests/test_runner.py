@@ -70,7 +70,7 @@ class RunnerTests(unittest.TestCase):
     def test_plan_survives_restart_but_stops_after_failed_step(self, decide):
         invalid_rest = {"site": "H01", "action": {"type": "rest", "bed": "H01"}}
         first = {**WAIT, "plan": [invalid_rest, WAIT]}
-        archive = self.start(new_world(1))
+        archive = self.start(new_world(1, provisioned=False))
         decide.return_value = (first, USAGE)
         execute(archive, 1)
         archive.close()
@@ -98,7 +98,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(archive.usage()["calls"], 3)
 
     def test_last_meal_invalidates_remaining_plan(self, decide):
-        world = new_world(1)
+        world = new_world(1, provisioned=False)
         world["slot"] = "night"
         world["residents"]["R001"]["food"] = 1
         archive = self.start(world)

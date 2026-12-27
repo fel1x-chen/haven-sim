@@ -3,8 +3,8 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from haven.brains import DecisionError, InvalidJSON, decide
-from haven.engine import observation
+from haven.brains import DecisionError, InvalidJSON, decide, review
+from haven.engine import observation, resolve
 from haven.population import new_world
 
 
@@ -112,7 +112,7 @@ class DecisionTests(unittest.TestCase):
         self.assertNotIn("basis", choice["reflection"])
 
     def test_imminent_risk_is_personal_and_does_not_replace_the_decision(self):
-        w = new_world(2)
+        w = new_world(2, provisioned=False)
         w["slot"] = "night"
         w["population_rules"]["hunger_limit"] = 3
         w["residents"]["R001"].update(food=0, days_hungry=2)
@@ -125,3 +125,24 @@ class DecisionTests(unittest.TestCase):
         self.assertIn("不会有明天", json.loads(messages[1]["content"])["now"])
         w["demography"] = "fixed"
         self.assertNotIn("hunger_limit", observation(w, "R001")["outcome"])
+
+    def test_personal_aims_actions_and_review_use_the_same_living_conditions(self):
+        world = new_world(1)
+        world["residents"]["R001"]["food"] = 0
+        view = observation(world, "R001")
+        self.respond({"interest": "quiet", "tradeoff": "attention", "days": 2})
+        aim, _ = review(view)
+        self.assertNotIn("goal", aim)
+        self.respond(self.idea)
+        for slot in ("am", "pm", "night", "event"):
+            self.assertEqual(decide(view | {"slot": slot})[0], self.idea)
+        choice = self.idea | {"pursuit": aim, "action": {"type": "rest"}}
+        failure = resolve(world, {"R001": choice}, 17)["events"][0]
+        self.respond({"verdict": "keep", "ref": failure["id"], "assessment": "quiet", "days": 2})
+        review(observation(world, "R001"))
+        for call in self.send.call_args_list:
+            instructions, payload = [m["content"] for m in json.loads(call.args[0].data)["messages"]]
+            self.assertIn("免费基础餐", instructions)
+            for stale in ("背包", "缺餐", "床位", "携带总重", "rest 仅 night"):
+                self.assertNotIn(stale, instructions + payload)
+        self.assertIn("退住", json.loads(payload)["last_failure"]["meaning"])

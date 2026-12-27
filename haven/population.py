@@ -25,7 +25,7 @@ def _resident(name, born_day, day, rng):
     }
 
 
-def new_world(population: int = 100, seed: int = 42, *, learning=True, inquiry=True) -> dict:
+def new_world(population: int = 100, seed: int = 42, *, learning=True, inquiry=True, provisioned=True) -> dict:
     if not 1 <= population <= 100:
         raise ValueError("Initial population must be between 1 and 100.")
     rng = Random(seed)
@@ -35,12 +35,15 @@ def new_world(population: int = 100, seed: int = 42, *, learning=True, inquiry=T
     for index, name in enumerate((*_FOUNDERS, *names)[:population], start=1):
         resident = _resident(name, 1 - rng.randrange(18 * 365, 71 * 365), 1, rng)
         resident["food"] = 3
+        if provisioned:
+            resident["home"] = None
         residents[f"R{index:03d}"] = resident
 
     reserve = population * 27
     fields, beds, capacity = ("AB", 8, 1) if population == 12 else ("ABCDE", max(1, 4 * population // 5), 4)
     return {
         "day": 1, "slot": "am", "residents": residents, "learning": learning, "inquiry": inquiry,
+        "provisioned": provisioned,
         "stores": {"north": reserve // 2, "south": reserve - reserve // 2, **dict.fromkeys(fields, 0)},
         "store_sites": {}, "beds": beds, "lines": [], "capacity": capacity,
         "demography": "natural", "births": [], "deaths": {},
@@ -58,8 +61,13 @@ def active_ids(world: dict) -> list[str]:
     return [rid for rid, r in world["residents"].items() if r["alive"] and r["age"] >= age]
 
 
-def _care(rid, child, people):
+def _care(rid, child, people, provisioned):
     carers = [cid for cid in child["carers"] if people[cid]["alive"]]
+    if provisioned:
+        if carers:
+            child["site"] = people[carers[0]]["site"]
+        return {"kind": "care", "actor": rid, "site": child["site"], "provider": None,
+                "qty": 1, "meal": "basic", "text": f"{child['name']} 获得基础餐。"}
     provider = next((cid for cid in carers if people[cid]["food"] > 0), None)
     if provider:
         adult = people[provider]
@@ -98,7 +106,8 @@ def end_day(world: dict, rng: Random) -> list[dict]:
     alive = [rid for rid, r in people.items() if r["alive"]]
     adults = set(active_ids(world))
     natural = world["demography"] == "natural"
-    events = [_care(rid, people[rid], people) for rid in alive if rid not in adults]
+    provisioned = world.get("provisioned")
+    events = [_care(rid, people[rid], people, provisioned) for rid in alive if rid not in adults]
     if natural:
         _plan_births(world, rng, adults)
 
@@ -108,6 +117,8 @@ def end_day(world: dict, rng: Random) -> list[dict]:
         parents = birth["parents"]
         name = birth.get("name") or f"{rng.choice(_FIRST)} {people[parents[0]]['name'].split()[-1]}"
         child = _resident(name, day, day, rng)
+        if provisioned:
+            child["home"] = None
         child["parents"] = parents
         child["carers"] = [cid for cid in birth.get("carers", parents) if cid in adults]
         child["site"] = people[child["carers"][0]]["site"] if child["carers"] else "hospital"
@@ -122,7 +133,7 @@ def end_day(world: dict, rng: Random) -> list[dict]:
         if world["deaths"].get(rid) == day:
             del world["deaths"][rid]
             reason = "scheduled"
-        elif natural and r["days_hungry"] >= rules["hunger_limit"]:
+        elif natural and not provisioned and r["days_hungry"] >= rules["hunger_limit"]:
             reason = "hunger"
         elif natural and r["age"] >= rules["risk_age"] and rng.random() < rules["death_chance"]:
             reason = "age"
@@ -137,6 +148,8 @@ def end_day(world: dict, rng: Random) -> list[dict]:
         world["store_sites"][estate] = r["site"]
         objects.release(world, rid, r["site"])
         r.update(alive=False, died_day=day, food=0, carers=[], co_parent=None)
+        if provisioned:
+            r["home"] = None
         for other in people.values():
             if rid in other["carers"]:
                 other["carers"].remove(rid)

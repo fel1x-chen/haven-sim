@@ -20,7 +20,7 @@ class PopulationTests(unittest.TestCase):
         self.assertEqual(set(small["stores"]), {"north", "south", "A", "B"})
 
     def test_birth_and_death_leave_stock_and_headcount_intact(self):
-        world = new_world(4)
+        world = new_world(4, provisioned=False)
         world["demography"] = "fixed"
         world["births"].append({"day": 1, "parents": ["R004"], "name": "Ruby Reed"})
         world["deaths"]["R004"] = 1
@@ -68,7 +68,7 @@ class PopulationTests(unittest.TestCase):
         self.assertFalse(people["R003"]["carers"])
 
     def test_only_natural_mode_applies_mortality_rules(self):
-        world = new_world(2)
+        world = new_world(2, provisioned=False)
         world["residents"]["R001"]["days_hungry"] = 7
         world["population_rules"].update(risk_age=18, death_chance=1)
         world["demography"] = "fixed"
