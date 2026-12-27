@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Haven · 实时观察</title>
+<style>
+:root{--ink:#1b3330;--muted:#617772;--green:#116451;--line:#dce5df;--rust:#a3492f;--pale:#e5f1e9}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f8f4;color:var(--ink);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1500px;margin:auto;padding:0 clamp(15px,3.6vw,58px) 36px}
+h1,h2,h3,p{margin:0}
+button,input,select{color:inherit;font:inherit}
+button,select{cursor:pointer}
+button{background:none;border:0;padding:0}
+button:hover{color:var(--green)}
+:focus-visible{outline:3px solid #70ac97;outline-offset:2px}
+header,.bar,.row,.right,.head,.tools,.tabs,.who,.filters,.line,.chips{display:flex;align-items:center;gap:10px}
+header,.bar,.head,.tools,.line{justify-content:space-between}
+header{padding:22px 0}
+h1{font:normal 34px/1 Georgia,serif;letter-spacing:-1.6px;color:#113f35}
+header .row>span{padding-left:15px;margin-left:5px;border-left:1px solid #c8d4cc;font-weight:550}
+small,.muted,footer,.right{color:var(--muted);font-size:12px}
+.live{display:inline-flex;align-items:center;gap:7px;color:var(--green)}
+.live:before,.mark:before,.task:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.live:before{background:#319d74;box-shadow:0 0 0 4px #e0f1e7}
+.live.off{color:var(--rust)}.live.off:before{box-shadow:none;background:currentColor}
+#pause,select,input,.back{border:1px solid #d6dfd7;border-radius:8px;padding:6px 10px;background:white;font-size:13px}
+#pause{display:flex;align-items:center;gap:7px;color:var(--ink);margin-left:6px}
+.bar{position:relative;background:#eaf1e9;border:1px solid #d5e3d7;border-radius:17px;overflow:hidden;isolation:isolate;padding:22px 30px;min-height:148px}
+#scene{position:absolute;bottom:0;right:0;width:43%;z-index:-1;pointer-events:none}
+#scene svg{display:block;width:100%;height:auto}
+.eyebrow{display:flex;align-items:center;gap:9px;letter-spacing:.8px;font-size:12px;color:#3d6759}
+#time{font-size:clamp(24px,2.4vw,36px);line-height:1.35;margin:6px 0 3px;font-weight:600;letter-spacing:-.7px}
+#time span{font:normal 1.15em Georgia,serif;letter-spacing:-1.6px;margin-left:10px}
+#timebox{min-width:205px}
+#summary{display:flex;align-items:center;gap:clamp(24px,3.6vw,62px);width:100%}
+.stats{display:flex;gap:clamp(20px,2.5vw,44px);padding-left:clamp(20px,2.6vw,42px);border-left:1px solid #c5d6cb}
+.stat{font-size:13px;color:#4c6a60;white-space:nowrap}
+.stat strong{display:block;font-size:29px;line-height:1.5;color:#193d32;font-weight:550}
+.stat strong small{font-size:15px;font-weight:400}
+.track{height:4px;border-radius:4px;background:#c9dad0;overflow:hidden;margin:5px 0 0}
+#done{height:100%;background:#34896f;transition:width .3s}
+.grid{display:grid;grid-template-columns:minmax(0,1.93fr) minmax(335px,1fr);gap:18px;align-items:start;margin-top:18px}
+.panel{border-radius:15px;background:#fff;border:1px solid var(--line);overflow:hidden;min-width:0;box-shadow:0 3px 9px #1b453004}
+.tools,.head{padding:18px 20px 13px;gap:12px;flex-wrap:wrap}
+h2{font-size:17px;letter-spacing:.4px;font-weight:650}
+h2 small{margin-left:7px;font-weight:450}
+input{width:148px;min-width:0}
+input::placeholder{color:#71817d}
+.tabs{padding:0 20px;align-items:stretch;gap:20px;font-size:13px;overflow:auto;scrollbar-width:none}
+.tabs button{white-space:nowrap;color:var(--muted);border-bottom:2px solid transparent;padding:6px 0 10px;display:flex;gap:6px;align-items:center}
+.tabs button[aria-pressed=true]{color:var(--green);font-weight:650;border-color:var(--green)}
+.tabs i{font:normal 12px system-ui;color:var(--muted)}
+.table{display:grid;grid-template-columns:1.03fr .79fr 1.38fr .68fr;align-items:center;gap:10px;width:100%;text-align:left;border-top:1px solid #eef1ed;padding:12px 18px}
+button.table:hover,.table[aria-pressed=true]{background:#f0f7f1}
+.table[aria-pressed=true]{box-shadow:inset 3px 0 var(--green)}
+.keys{font-size:12px;color:var(--muted);padding:9px 18px;background:#f8faf7}
+.avatar{display:grid;place-items:center;flex-shrink:0;width:35px;height:35px;border-radius:50%;font:600 13px system-ui;color:#245c51;background:#deeee8;letter-spacing:.3px}
+.m1{color:#8c4c2d;background:#f7e6d6}.m2{color:#485a8c;background:#e6ebf7}
+.who{min-width:0}.who b{font-size:14px;display:block;font-weight:600}
+.who small,.task,.site{font-size:12px}
+.who small{display:block;line-height:1.5}
+.site{display:flex;align-items:center;gap:5px;font-size:13px;color:#455e56}
+.site svg{flex-shrink:0;color:#7c9287}
+.cell{overflow:hidden;min-width:0}
+.cell b,.cut{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell small{display:block;margin-top:1px}
+.fail{color:var(--rust)}
+.task{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:var(--muted)}
+.task:before{width:6px;height:6px}.decided{color:#137454}.pending,.reviewed{color:#976122}
+#side{position:sticky;top:12px}
+.scroller{overflow:auto;max-height:calc(100vh - 123px);min-height:330px;scrollbar-width:thin;scrollbar-color:#d0dbd4 transparent}
+#feed{border-top:1px solid var(--line)}
+.entry{display:block;padding:15px 18px;border-bottom:1px solid #edf1ee;width:100%;text-align:left;overflow-wrap:anywhere}
+.entry:hover{background:#fafcf9}
+.entry b{font-weight:600;font-size:13px}
+.entry .line{align-items:baseline;gap:5px}
+.entry p{font-size:13px;margin-top:6px;line-height:1.65}
+.entry .tag{color:var(--green);font-size:12px;font-weight:500}
+.entry time{font-size:11px;color:var(--muted);white-space:nowrap}
+.entry small{font-size:11px;display:block;margin-top:5px}
+.empty{padding:38px 16px;text-align:center;color:var(--muted)}
+.profile{padding:0 20px 16px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#detail:not([hidden]){display:flex;flex-direction:column;min-height:0}
+.profile h3{font-size:13px;margin:15px 0 5px}
+.profile .who b{font-size:19px}
+.profile .avatar{width:46px;height:46px;font-size:16px}
+.profile p{font-size:13px;line-height:1.7}
+.plan{border:1px dashed #c1d9c6;padding:11px 13px;background:#f3f8f3;border-radius:9px;margin-top:15px}
+.chips{flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips span{font-size:12px;color:#415e54;padding:3px 7px;background:#f1f5f1;border-radius:5px}
+details{margin-top:12px}summary{cursor:pointer;font-size:13px;color:var(--green)}
+#headline{font-size:12px;color:#51685f;overflow-wrap:anywhere}
+footer{padding-top:15px}
+@media(max-width:1150px){.table{grid-template-columns:1.1fr .79fr 1.1fr .63fr;padding:11px 13px;gap:7px}.grid{grid-template-columns:minmax(0,1.9fr) minmax(302px,1fr);gap:12px}.who{gap:7px}.site svg{display:none}#scene{width:39%}.bar{padding:20px 22px}.stats{gap:20px}}
+@media(max-width:980px){.grid{display:block}#side{margin-top:15px;position:static}#scene{width:34%}.bar{min-height:127px}.stat strong{font-size:25px}.scroller{max-height:62vh}#people{max-height:55vh;overflow:auto}.tabs{gap:16px}.profile-open #side{position:fixed;inset:5vh max(12px,7%);z-index:4;box-shadow:0 0 0 150vmax #12383066;display:flex;flex-direction:column;max-width:570px;margin:auto}.profile-open .scroller{max-height:none;min-height:0;flex:1}body.profile-open{overflow:hidden}}
+@media(max-width:760px){.bar{padding:17px;min-height:156px}.stats{padding:0;border:0;gap:24px}#summary{align-items:flex-start;flex-direction:column;gap:11px}#scene{width:51%}.stat strong{font-size:20px}.stat{font-size:11px}.track{display:none}.right time{display:none}#time{margin:0}.tools{padding:14px}.table{grid-template-columns:1.2fr .83fr 1.1fr .7fr}.who b{font-size:13px}}
+@media(max-width:570px){header{padding:15px 0}.right{gap:3px}h1{font-size:29px}header .row>span{font-size:12px;margin-left:0;padding-left:8px}#pause{padding:5px 7px;font-size:12px}.brandmark{display:none}#scene{width:48%;top:19px;right:-7px;bottom:auto}.bar{min-height:0;border-radius:12px}.stats{width:100%;gap:0;justify-content:space-between}.grid{margin-top:12px}#time{font-size:21px}#time span{margin-left:6px}.eyebrow{font-size:11px}.table{grid-template-columns:1fr auto;gap:5px 12px;padding:12px 14px}.site{grid-column:2;grid-row:1;font-size:12px}.task{justify-self:end}.table>.cell{font-size:13px}.table>.cell small{display:none}.keys{display:none}.tools{gap:8px}.filters{gap:6px}input{width:109px}input,select{padding:5px 7px;font-size:12px}.tabs{padding:0 14px;gap:15px}.tabs button{font-size:12px}.live{font-size:11px}.profile-open #side{inset:2vh 8px}.head{padding:15px 14px}.who b{font-size:14px}}
+@media(max-width:405px){#models{gap:12px}#models i{display:none}}
+</style>
+<body>
+<main>
+<header>
+  <div class="row">
+    <svg class="brandmark" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#165948"/><g fill="none" stroke="#f2f4e4" stroke-width="1.7" stroke-linecap="round"><path d="M6 26q5-3 11 0t11 0l6-2M9 31q4-2 9 0t11 0M15 24l2-10h6l2 11M16 14v-4l4-3 4 3v4M8 16l5-3m14 0 5 3"/></g><circle cx="20" cy="11" r="1.5" fill="#ffcba5"/></svg>
+    <h1>Haven</h1><span>实时观察</span>
+  </div>
+  <div class="right"><span class="live" id="live">连接中</span><time id="sync"></time><button id="pause" title="只暂停页面刷新，模拟继续运行">暂停刷新</button></div>
+</header>
+<section class="bar" aria-label="模拟概况">
+  <div id="scene"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 140" aria-hidden="true">
+<defs>
+<linearGradient id="hv-f"><stop stop-opacity="0"/><stop offset=".16"/><stop offset=".88"/><stop offset="1" stop-opacity="0"/></linearGradient>
+<linearGradient id="hv-w" x2="0" y2="1"><stop stop-color="#8fbbaf"/><stop offset="1" stop-color="#cde1d6" stop-opacity="0"/></linearGradient>
+<mask id="hv-m" style="mask-type:alpha"><path fill="url(#hv-f)" d="M0 0h520v140H0z"/></mask>
+<path id="hv-p" d="M0 0v-6h-7l4-8h-3l4-7h-2l4-12 4 12H2l4 7H3l4 8H1v6"/>
+<g id="hv-h">
+<path fill="#fff8e5" d="M0 0v-14l8-9 8 9V0"/>
+<path fill="#a3c0ac" d="M16 0v-14h22V0"/>
+<path fill="#174f45" d="M6 0v-8h4v8M7-13v-4h2v4m11 7v-5h3v5m5 0v-5h3v5"/>
+<path d="M-2-13l10-12h22l10 12H15l-7-9-8 9"/>
+</g>
+</defs>
+<g mask="url(#hv-m)" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="379" cy="39" r="26" fill="#f2c597"/>
+<path stroke="#fffdf1" stroke-width="2" d="M235 26h42m-16-5h25m69 32h44m-29 5h48M68 34h70m-25-6h40"/>
+<path fill="#c4dbcb" d="M0 91V62q34 0 54-9l28-9 36 5 38-14 26-5 28 10 16 2 35 15 39 18 38 8 50-18 24 3 42-13 34 9 32-5v32"/>
+<path fill="#88b3a4" d="M0 91V72l47-12 31-1 45-14 33 6 67 20 28-8 20 2 31 12 32 11 22-6 13-1 48-10 22 4 45-9 36 7v18"/>
+<path stroke="#b3ccba" stroke-width="1.2" d="M222 54l5 2m1 1 9 4m-5-7 12 6m-4-6 8 4M456 62l15 4m-19-1 12 3"/>
+<path fill="#589487" d="M297 91l39-5 18 1 11-3 21-2 26 5 29-1 11-5 28-4 40 6v8"/>
+<path fill="url(#hv-w)" d="M0 91h520v46H0z"/>
+<path stroke="#fff9e8" d="M0 93h520m-180 4h46m-32 5h28m-13 8h32m-53 4h32m-18 5h26m64-20h34m-382 16h66m21 6h42m10-9h36m-31 16h50"/>
+<path fill="#498678" d="M0 100V63l42-8 37-10 38 11 33 2 37 13 28-1 56 17 44 4 16 9"/>
+<path fill="#2a675a" d="M0 101V74l57-8 44 10 49 1 39-7 29 7 27 9 52 3 35 12"/>
+<g fill="#306e5d">
+<use href="#hv-p" transform="translate(84 70) scale(1.6)"/>
+<use href="#hv-p" transform="translate(96 62) scale(.9)"/>
+<use href="#hv-p" x="177" y="77"/>
+<use href="#hv-p" x="188" y="70"/>
+<use href="#hv-p" transform="translate(246 87) scale(.8)"/>
+</g>
+<path fill="#864836" d="M138 53v-8h3v8m77 10v-9h3v9m-30 9v-9h4v9"/>
+<g fill="#cd724c">
+<use href="#hv-h" transform="translate(119 68) scale(.78)"/>
+<use href="#hv-h" transform="translate(202 83) scale(.88)"/>
+<use href="#hv-h" transform="translate(265 91) scale(.65)"/>
+</g>
+<g fill="#174f45">
+<use href="#hv-p" transform="translate(71 83) scale(1.8)"/>
+<use href="#hv-p" transform="translate(110 81) scale(1.2)"/>
+<use href="#hv-p" x="156" y="76"/>
+<use href="#hv-p" transform="translate(166 78) scale(1.45)"/>
+<use href="#hv-p" transform="translate(236 88) scale(1.25)"/>
+<use href="#hv-p" x="255" y="92"/>
+<use href="#hv-p" transform="translate(283 92) scale(.82)"/>
+<use href="#hv-h" x="133" y="88"/>
+<use href="#hv-h" transform="translate(88 86) scale(.8)"/>
+</g>
+<use href="#hv-h" x="173" y="94" fill="#cd724c"/>
+<path stroke="#e6a47b" d="M189 72h13m-11 3h14m-73-24h11m-9 2h10"/>
+<path fill="#174f45" d="M0 105V76l36-1 26 8 32-1 20 7 22-4 33 5 25 2 44-4 17 5 42-4 15-7 21 5 5 5 12 3 8 7-12 2-58-1-59 5-24-2-62 5-67-5z"/>
+<path stroke="#78a794" fill="none" d="M128 97l24-3 26 3 14-1m30-1 42 2m39-4 25-4 11 5M31 88l31-1 24 3"/>
+<path stroke="#8eae99" opacity=".62" d="M57 92h18m-13 3h22m9 0h9m9 5h12m-4 3h14m25-4h14m-6 3h14m35-2h23m4-2h7m18 0h33m-16-3h12m25-3h5m-11 3h16"/>
+<g transform="translate(314 87)">
+<path fill="#fff8e5" d="M-10 0l5-49H5l5 49"/>
+<path fill="#cd724c" d="M-7-30l1-11H6l1 11m-15 20 1-11H7l1 11M-6-51v-8H6v8"/>
+<path fill="#174f45" opacity=".22" d="M2-49h3l5 49H3"/>
+<path fill="#174f45" d="M-2 0v-7h4v7m-3-24v-4h2v4m-8-24-2-3H9l-2 3m-1-3v-8H-6v8m-3-8 9-6 9 6"/>
+<path stroke="#174f45" d="M0-64v-4m-9 17v-4m18 4v-4m-18 1H9"/>
+<path fill="#ffdb8a" d="M-4-58h3v6h-3zm4 0h3v6H0z"/>
+</g>
+<path stroke="#174f45" stroke-width="2" d="M339 101h43m-27 0v7m11-7v7m12-7v7m-1-12v5"/>
+<path stroke="#174f45" d="M348 96h29m-17 0v5m9-5v5"/>
+<path fill="#fff9e8" d="M427 65l-25 38h25z"/>
+<path fill="#cd724c" d="M430 73q13 13 15 28h-15zM427 64v-6l-12 3z"/>
+<path stroke="#174f45" d="M428 59v46"/>
+<path fill="#174f45" d="M400 104q25 3 50-1l-7 7h-35z"/>
+<path stroke="#488478" stroke-width="1.4" d="M12 114h70m16 3h41m32-4h32m-7 12h52m23-17h60m-29 5h48m-18 9h21m48-9h53m-61 6h29m8-2h12m-20 7h18m19-15h44m-20-10h33M100 123h42m6 7h24"/>
+<path stroke="#cd724c" d="M415 115h18m-3 6h9m-17 7h8M303 117h21m-13 8h9"/>
+<path fill="none" stroke="#174f45" stroke-width="1.5" d="M218 33q6-1 8 4 2-6 9-7m8 11q4-1 6 2 2-4 6-4m-26-21q4-1 5 2 1-3 6-5m196 26q5-2 7 2 3-5 9-5"/>
+</g>
+</svg></div>
+  <div id="summary">
+    <div id="timebox"><div class="eyebrow" id="period">模拟时间</div><h2 id="time">读取存档…</h2><div class="muted" id="turn"></div></div>
+    <div class="stats">
+      <div class="stat">在世居民<strong id="alive">—</strong></div>
+      <div class="stat">所在地点<strong id="places">—</strong></div>
+      <div class="stat">本轮已提交<strong id="decided">—</strong><div class="track"><div id="done"></div></div></div>
+    </div>
+  </div>
+</section>
+<div class="grid">
+  <section class="panel">
+    <div class="tools">
+      <h2>居民<small id="match"></small></h2>
+      <div class="filters"><input id="query" type="search" aria-label="搜索居民或地点" placeholder="姓名或地点"><select id="status" aria-label="本轮状态"><option value="">全部状态</option><option value="pending">待决定</option><option value="reviewed">已复盘</option><option value="decided">已提交</option><option value="idle">未到时间</option><option value="minor">未成年</option><option value="dead">已故</option></select></div>
+    </div>
+    <div class="tabs" id="models" aria-label="按模型查看"></div>
+    <div class="keys table"><span>姓名 / 模型</span><span>当前位置</span><span>最近行动 · 已结算</span><span>本轮进度</span></div>
+    <div id="people"></div>
+  </section>
+  <aside id="side" class="panel" aria-label="详情">
+    <div id="stream">
+      <div class="head"><h2>岛上动态</h2><small id="event-count"></small></div>
+      <div class="tabs" id="kinds"><button data-type="" aria-pressed="true">全部</button><button data-type="talk">交流</button><button data-type="record">公共记录</button><button data-type="fail">失败</button></div>
+      <div id="feed" class="scroller"></div>
+    </div>
+    <div id="detail" hidden><div class="head"><h2>居民详情</h2><button class="back" id="back">返回动态 ×</button></div><div class="scroller" id="profile"></div></div>
+  </aside>
+</div>
+<footer><div id="headline"></div>本机只读 · 每 3 秒更新 · 包含私人信息 · 点击姓名查看详情</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const loc={A:'East Farm',B:'South Farm',C:'West Farm',D:'North Farm',E:'Central Farm',station:'Beacon Power',square:'Union Square',camp:'Ridge Camp',north:'North Market',south:'South Market',hospital:'Haven Clinic',factory1:'Harbor Works',factory2:'Pine Mill',factory3:'West Foundry'};
+const place=id=>loc[id]||id;
+const model=m=>({'deepseek-flash':'DeepSeek Flash','haven-4b':'Qwen3 4B','haven-8b':'Qwen3 8B','rules':'离线基准'}[m]||m);
+const statusText={decided:'已提交',reviewed:'已复盘',idle:'未到时间',pending:'待决定',dead:'已故',minor:'未成年'};
+const act={wait:'停留',rest:'选择住处',harvest:'采收',route:'接线',use:'使用设备',handle:'操作物品',take:'取粮',give:'交付',put:'存粮',record:'公共记录',build:'建造',exchange:'交易',make:'制作',invoke:'调用工具'};
+const op={create:'创建记录',write:'修改记录',deposit:'存入',withdraw:'取出',transfer:'移交管理权',grant:'授权',revoke:'撤权',offer:'报价',accept:'接受报价',cancel:'撤回报价',repay:'偿还',give:'赠予',take:'拾取',drop:'放下',dismantle:'拆解',pack:'装入',unpack:'取回',start:'发起建造',work:'施工',add:'投入物品'};
+const why={wrong_slot:'时段不符',wrong_device:'设备或地点不符',missing_materials:'缺少材料',unavailable_aid:'设施不可用',not_authorized:'权限不足',unavailable_item:'物品不可用',item_not_held:'未持有物品',invalid_bed:'住所无效',bed_taken:'已有住户',unknown_operation:'无法执行此操作',no_consent:'对方未授权接收',recipient_absent:'对方不在场',invalid_offer:'报价条件无效',unavailable_exchange:'交易不可用',invalid_goods:'物资参数无效',wrong_site:'地点不符',item_too_large:'单件材料超限',farm_full:'采收名额已满',unknown_container:'容器不存在',record_busy:'记录正被他人改写',insufficient_food:'个人存粮不足',insufficient_stock:'库存不足',unknown_memory:'找不到这段记忆',item_capacity:'容器容量不足'};
+const pin='<svg width="13" height="15" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 16s6-5.6 6-9A6 6 0 0 0 2 7c0 3.4 6 9 6 9Z"/><circle cx="8" cy="7" r="2"/></svg>';
+let data,modelFilter='',kind='',focusId='',paused=false,lastRaw='',refreshing=false;
+const name=id=>data.people[id]?.name||id;
+const hour=h=>String(h).padStart(2,'0')+':00';
+const date=e=>'第 '+e.day+' 天 '+hour(e.hour);
+const failed=e=>e.ok===false;
+const talk=e=>['say','respond'].includes(e.kind);
+const reason=e=>why[e.reason]||e.reason||'未完成';
+function activity(e){
+  if(!e)return '暂无行动';
+  const d=e.details||{},a=e.action;
+  if(talk(e))return ({board:'公告',direct:'私信 → '+name(e.to),local:'现场发言'})[e.channel]||'回应 '+e.ref;
+  if(e.kind!=='action')return ({reflection:'私人反思',birth:'出生',death:'去世',rejected:'消息未发送'})[e.kind]||e.kind;
+  if(a==='wait')return '停留 · '+place(e.site);
+  if(failed(e))return (act[a]||a)+'未成功';
+  if(a==='rest')return d.bed?'入住 '+d.bed:'退住';
+  if(a==='harvest')return '采收 '+d.qty+' 份粮';
+  if(a==='route')return '接线 · '+(d.lines.join('、')||'断开');
+  if(a==='record'||a==='exchange'||a==='handle'||a==='build')return (op[d.operation]||d.operation)+' '+(d.name||d.id||d.item||'');
+  if(a==='make')return '制作 '+d.name;
+  if(a==='give')return '交付给 '+name(d.to)+' '+d.qty+' 份粮';
+  if(a==='take'||a==='put')return act[a]+' '+d.qty+' 份';
+  return act[a]||a;
+}
+function avatar(p){
+ const letters=p.name.split(' ').map(s=>s.slice(0,1)).join('').slice(0,2);
+ const color=/4b/i.test(p.model)?'m1':/8b/i.test(p.model)?'m2':'';
+ return '<div class="avatar '+color+'">'+esc(letters)+'</div>';
+}
+function renderRows(){
+ const q=$('query').value.trim().toLowerCase(),s=$('status').value;
+ const rows=Object.entries(data.people).filter(([id,p])=>(!modelFilter||modelFilter===p.model)&&(!s||p.status===s)&&[id,p.name,p.site,place(p.site)].join(' ').toLowerCase().includes(q));
+ $('match').textContent=rows.length+' 人';
+ const html=rows.map(([id,p])=>{
+   const a=p.last_action,spoken=p.recent.find(e=>e.actor===id&&talk(e)&&a&&a.day===e.day&&a.hour===e.hour);
+   const line=a?.action==='wait'&&spoken?activity(spoken):activity(a);
+   const detail=a?(failed(a)?reason(a):a.action==='record'?a.details.text||date(a):spoken?.text||date(a)):'';
+   const task=p.planned?act[p.planned.action]||p.planned.action:'';
+   return '<button class="table" data-id="'+esc(id)+'" aria-pressed="'+(focusId===id)+'"><div class="who">'+avatar(p)+'<div class="cell"><b>'+esc(p.name)+'</b><small>'+esc(model(p.model))+'</small></div></div>'+
+     '<span class="site">'+pin+esc(place(p.site))+'</span><div class="cell"><span class="cut">'+esc(line)+'</span><small class="cut '+(a&&failed(a)?'fail':'')+'">'+esc(detail)+'</small></div>'+
+     '<div class="cell"><span class="task '+esc(p.status)+'">'+esc(statusText[p.status])+'</span>'+(task?'<small class="cut">拟'+esc(task)+'</small>':'')+'</div></button>';
+ }).join('');
+ $('people').innerHTML=html||'<p class="empty">没有匹配的居民</p>';
+}
+function item(e,profile=false){
+ const d=e.details||{};
+ let text=e.text||e.note||d.text||'';
+ if(e.kind==='respond')text=({support:'支持',oppose:'反对',withdraw:'撤回'})[e.stance]+' '+text;
+ if(e.action==='exchange'&&d.buyer)text=name(d.seller)+' → '+name(d.buyer)+' · '+d.qty+' 份粮';
+ if(failed(e))text='未完成 · '+reason(e);
+ if(profile&&e.intent)text+=(text?' · ':'')+'意图「'+e.intent+'」';
+ return '<'+(profile?'div':'button data-id="'+esc(e.actor)+'"')+' class="entry"><div class="line"><b>'+esc(name(e.actor))+'</b><time>'+esc(date(e))+'</time></div>'+
+   '<span class="tag">'+esc(activity(e))+'</span>'+(text?'<p class="'+(failed(e)?'fail':'')+'">'+esc(text)+'</p>':'')+
+   '<small>'+esc(place(e.site))+' · '+esc(e.id)+'</small></'+(profile?'div':'button')+'>';
+}
+function renderFeed(){
+ const events=data.events.filter(e=>!kind||kind==='talk'&&talk(e)||kind==='record'&&e.action==='record'||kind==='fail'&&failed(e));
+ $('event-count').textContent=kind?'匹配 '+events.length+' 条':'最近 '+events.length+' 条';
+ $('feed').innerHTML=events.map(e=>item(e)).join('')||'<p class="empty">近期暂无此类事件</p>';
+}
+function chips(values){return '<div class="chips">'+values.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>'}
+function renderProfile(){
+ const p=data.people[focusId],a=p.planned;
+ const details=$('profile').querySelector('details')?.open;
+ const bonds=Object.entries(p.contacts).sort((a,b)=>b[1].last_day-a[1].last_day).filter(([,b])=>b.messages||b.given||b.received||b.trust);
+ $('profile').innerHTML='<div class="profile"><div class="who">'+avatar(p)+'<div><b>'+esc(p.name)+'</b><small>'+esc(focusId+' · '+p.age+' 岁 · '+model(p.model))+'</small></div></div>'+
+   chips([place(p.site),p.home?'住处 '+p.home:'无固定住所','体力 '+p.energy,'存粮 '+p.food])+
+   '<div class="plan"><b>本轮 · '+esc(statusText[p.status])+'</b>'+(a?'<p>尚未结算 · '+esc(place(a.site))+' · '+esc(act[a.action]||a.action)+'</p><p>'+esc(a.intent)+'</p>':'')+'</div>'+
+   '<h3>个人目标</h3><p>'+esc(p.goal||'暂未设定具体目标')+'</p>'+(p.pursuit.interest?'<h3>在意的事</h3><p>'+esc(p.pursuit.interest)+'</p>':'')+
+   '<details '+(details?'open':'')+'><summary>性格、技能与往来</summary>'+chips(Object.entries(p.temperament).map(([k,v])=>k+' '+v))+
+   chips(Object.entries(p.skills).map(([k,v])=>(act[k]||k)+' '+v+' 次'))+
+   bonds.map(([id,b])=>'<p>'+esc(name(id))+' · '+('outgoing' in b||'incoming' in b?'发 '+(b.outgoing||0)+' / 收 '+(b.incoming||0):'定向消息 '+b.messages)+' · 信任 '+b.trust+'</p>').join('')+'</details><h3>最近活动</h3></div>'+
+   p.recent.map(e=>item(e,true)).join('');
+}
+function show(id){
+ focusId=id;
+ document.body.classList.toggle('profile-open',!!id);
+ $('stream').hidden=!!id;$('detail').hidden=!id;
+ if(id){$('profile').innerHTML='';renderProfile();$('profile').scrollTop=0;$('back').focus({preventScroll:true})}
+ renderRows();
+}
+function render(){
+ const ps=Object.values(data.people),alive=ps.filter(p=>p.alive);
+ const assigned=ps.filter(p=>['pending','reviewed','decided'].includes(p.status)).length;
+ const done=ps.filter(p=>p.status==='decided').length;
+ $('time').innerHTML='第 '+data.day+' 天 <span>'+hour(data.hour)+'</span>';
+ $('period').textContent='模拟时间 · '+({am:'清晨',pm:'午间',night:'夜晚',event:'临时唤醒'})[data.slot];
+ $('turn').textContent='已结算 '+data.turn+' 轮';
+ $('alive').textContent=alive.length;
+ $('places').textContent=new Set(alive.map(p=>p.site)).size;
+ $('decided').innerHTML=done+'<small> / '+assigned+' 人</small>';
+ $('done').style.width=(assigned?100*done/assigned:0)+'%';
+ const models=['',...new Set(ps.map(p=>p.model).sort())];
+ $('models').innerHTML=models.map(m=>'<button data-model="'+esc(m)+'" aria-pressed="'+(modelFilter===m)+'">'+esc(m?model(m):'全部')+' <i>'+ps.filter(p=>!m||p.model===m).length+'</i></button>').join('');
+ $('headline').textContent=data.daily?'《世界日报》 第 '+data.daily.day+' 天 · '+data.daily.headline:'';
+ renderRows();renderFeed();if(focusId)renderProfile();
+}
+$('query').oninput=$('status').onchange=()=>{if(data)renderRows()};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(!b||!data)return;
+ if(b.dataset.id)show(b.dataset.id);
+ if('model' in b.dataset){modelFilter=b.dataset.model;render()}
+ if('type' in b.dataset){
+   kind=b.dataset.type;
+   for(const t of $('kinds').children)t.setAttribute('aria-pressed',t===b);
+   renderFeed();$('feed').scrollTop=0;
+ }
+});
+$('back').onclick=()=>show('');
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&focusId)show('')});
+function connection(label,off){$('live').textContent=label;$('live').classList.toggle('off',off)}
+async function refresh(){
+ if(paused||refreshing)return;
+ refreshing=true;
+ try{
+   const res=await fetch('/api/state',{cache:'no-store'});
+   if(!res.ok)throw Error(res.status);
+   const raw=await res.text();
+   if(paused)return;
+   if(raw!==lastRaw){data=JSON.parse(raw);render();lastRaw=raw}
+   connection('已连接',false);
+   $('sync').textContent=new Date().toLocaleTimeString('zh-CN',{hour12:false})+' 同步';
+ }catch(error){
+   if(!paused)connection('连接中断',true);
+   console.error(error);
+ }finally{refreshing=false}
+}
+$('pause').onclick=()=>{
+ paused=!paused;$('pause').textContent=paused?'恢复刷新':'暂停刷新';
+ if(paused)connection('已暂停',true);else refresh();
+};
+refresh();setInterval(refresh,3000);
+</script>
+</body>
+</html>

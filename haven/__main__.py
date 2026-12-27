@@ -10,7 +10,7 @@ from random import Random
 import sqlite3
 import sys
 
-from . import brains, daily, developer, extensions, report, runner, timing
+from . import brains, daily, dashboard, developer, extensions, report, runner, timing
 from .archive import Archive
 from .population import new_world
 from .verify import fork, verify
@@ -34,6 +34,8 @@ def _parser():
     branch.add_argument("--output", type=Path, required=True, help="新存档路径")
     branch.add_argument("--turn", type=_positive, help="截至指定结算轮次，默认最后一轮")
     residents = commands.add_parser("residents", help="只读查看最近结算后的居民、模型和个人属性")
+    live = commands.add_parser("dashboard", help="在本机浏览器只读观察模拟进度")
+    live.add_argument("--port", type=_positive, default=8765, help="本机端口，默认 8765")
     manage = commands.add_parser("extensions", help="查看居民需求、验证结果和审核状态")
     manage.add_argument("--ref", help="需求事件编号，如 E8")
     action = manage.add_mutually_exclusive_group()
@@ -42,7 +44,7 @@ def _parser():
     action.add_argument("--reject", metavar="理由", help="驳回候选工具")
     action.add_argument("--disable", metavar="理由", help="下一日停用，保留历史")
     action.add_argument("--enable", action="store_true", help="次日恢复已停用的同一版本，沿用记录和余额")
-    for command in (run, resume, export, manage, residents, check, branch):
+    for command in (run, resume, export, manage, residents, live, check, branch):
         command.add_argument("--db", type=Path, default=Path("runs/haven.db"),
                              help="SQLite 存档，默认 runs/haven.db")
     for command in (run, resume):
@@ -175,6 +177,10 @@ def main(argv=None):
     if create and args.population > 100:
         parser.error("初始人口上限为 100 人。")
     try:
+        if args.command == "dashboard":
+            if args.port > 65535:
+                parser.error("端口须在 1–65535 内。")
+            return dashboard.serve(args.db, args.port)
         if args.command == "fork":
             turn = fork(args.db, output, args.turn)
             print(f"独立存档 {output} · 截至第 {turn} 轮")

@@ -80,6 +80,14 @@ Requests to the same port run serially in model groups. Separate ports can run i
 
 ## Follow a resident
 
+Start the live dashboard in a separate terminal while a simulation is running.
+
+```sh
+python -m haven dashboard --db runs/island.db
+```
+
+Open [Haven on this computer](http://127.0.0.1:8765/). The read-only view refreshes every three seconds. Filter by model or location and select a resident to see their aims, private messages and recent actions. Submitted choices remain provisional until the round settles. Pausing the dashboard only stops page updates. Press Ctrl+C in the dashboard terminal to stop its local server.
+
 Open **居民总览** (Residents) to see everyone at the selected time. Select a name to inspect the model, personal traits, interests, trade-offs, and current aim. Choose **个人经历** (Personal history) to follow decisions and open the numbered events behind a reassessment.
 
 ```sh
