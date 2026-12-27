@@ -3,6 +3,7 @@
 from copy import deepcopy
 import re
 
+from . import mind, timing
 from .population import active_ids
 from .rules import _require, _text
 
@@ -21,7 +22,10 @@ _FIELDS = {
 def validate(action):
     op = action.get("operation")
     _require(isinstance(op, str) and op in _FIELDS, "unknown_operation")
-    _require(action.keys() == _FIELDS[op] | {"type", "operation"}, "invalid_arguments")
+    _require(action.keys() - {"source"} == _FIELDS[op] | {"type", "operation"}, "invalid_arguments")
+    if "source" in action:
+        _require(op in ("create", "write") and _text(action["source"], 64)
+                 and re.fullmatch(r"E[0-9]+", action["source"]), "invalid_source")
     if op == "create":
         _require(_text(action["name"], 48) and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]*", action["name"]),
                  "invalid_record_name")
@@ -43,6 +47,30 @@ def visible(world, actor):
     recent = list(records)[-3:]
     return {key: deepcopy(r) for key, r in records.items()
             if key in recent or r["site"] == here or actor == r["owner"] or actor in r["rights"]}
+
+
+def publish(world, event, view, source):
+    """Bind the settled text to its event and cite only the author's pre-round evidence."""
+    details = event["details"]
+    record = world["commons"][details["id"]]
+    if "version" in record:
+        details["previous"] = record["version"]
+    record.update(version=event["id"], day=world["day"], hour=timing.hour(world))
+    # Literal overlap is observable even when the author gave no attribution.
+    record.pop("also_in", None)
+    overlaps = [r["version"] for key, r in view.get("commons", {}).items()
+                if key != details["id"] and "version" in r and details["text"] in r["text"]]
+    if overlaps:
+        record["also_in"] = details["also_in"] = overlaps
+    record.pop("source", None)
+    record.pop("source_unavailable", None)
+    if source is not None:
+        citation = mind.transmission(world, view, source, None)
+        if citation and citation["origin"] not in ("judgment", "receipt"):
+            record["source"] = citation
+            details["source"] = deepcopy(citation)
+        else:
+            record["source_unavailable"] = details["source_unavailable"] = True
 
 
 def _can_withdraw(record):
@@ -117,4 +145,4 @@ def apply(world, actor, action, changed, carried):
     changed.add(key)
     records.pop(key, None)
     records[key] = record
-    return {k: v for k, v in action.items() if k != "type"} | {"id": key, "food": record["food"]}
+    return {k: v for k, v in action.items() if k not in ("type", "source")} | {"id": key, "food": record["food"]}

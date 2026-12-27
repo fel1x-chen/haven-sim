@@ -41,6 +41,8 @@ def observation(world: dict, actor: str) -> dict:
         view["exchanges"] = offers
     if records := commons.visible(world, actor):
         view["commons"] = records
+    if world.get("inquiry"):
+        view["inquiry"] = True
     if tools:
         view["tools"] = tools
     requests = [{"ref": ref, "need": p["need"], "stage": p["stage"], "note": p.get("note", "")}
@@ -144,7 +146,7 @@ def _message(msg, actor, site, present, active, world):
     return event, audience
 
 
-def _remember(world, active, events, present, decisions, lessons):
+def _remember(world, active, events, present, decisions, lessons, checks):
     personal = {rid: [] for rid in active}
     shared = {rid: [] for rid in active}
     actions = {e["actor"]: e for e in events if e["kind"] == "action"}
@@ -154,6 +156,8 @@ def _remember(world, active, events, present, decisions, lessons):
         record.pop("can_give", None)
         if kind == "action":
             own = record | {"learning": lessons[actor]} if actor in lessons else record
+            if actor in checks:
+                own = own | {"check": checks[actor]["claim"]}
             personal[actor].append(mind.personal_action(world["residents"][actor], own, decisions[actor]))
         elif actor in personal:
             personal[actor].append(record)
@@ -207,7 +211,9 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         raise ValueError("Expected one intent per resident due to decide")
     decisions = intents
     views = {rid: observation(world, rid) for rid, intent in decisions.items()
-             if "reflection" in intent or "learn_from" in intent
+             if "reflection" in intent or "learn_from" in intent or "check" in intent
+             or (world.get("inquiry") and isinstance(intent.get("action"), dict)
+                 and intent["action"].get("type") == "record" and intent["action"].get("operation") in ("create", "write"))
              or isinstance(intent.get("message"), dict) and "source" in intent["message"]}
     intents = {**decisions, **{rid: {"site": people[rid]["site"], "action": {"type": "wait"}}
                               for rid in active - due}}
@@ -288,8 +294,18 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         events.extend(end_day(world, Random(f"{seed}:{day}:population")))
         commons.retire(world, events)
 
+    checks = {}
     for i, event in enumerate(events, first_id):
         event["id"] = f"E{i}"
+        if world.get("inquiry") and event["kind"] == "action":
+            actor = event["actor"]
+            intent = decisions[actor]
+            if (event["ok"] and event["action"] == "record"
+                    and event["details"]["operation"] in ("create", "write")):
+                commons.publish(world, event, views[actor], intent["action"].get("source"))
+            if "check" in intent:
+                if check := mind.check(views[actor], intent, event):
+                    checks[actor] = check
     world["next_event_id"] = first_id + len(events)
     extensions.collect(world, events)
     harvested = sum(e["details"]["qty"] for e in events if e.get("action") == "harvest" and e["ok"])
@@ -300,7 +316,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         raise RuntimeError("Food balance mismatch")
     if objects.matter(world) != matter:
         raise RuntimeError("Material balance mismatch")
-    _remember(world, active, events, present, decisions, lessons)
+    _remember(world, active, events, present, decisions, lessons, checks)
     mind.remember(world, events)
     outcomes = agreements.settle(world, events, decisions, day, hour)
     timing.advance(world, decisions, events)
@@ -311,6 +327,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         "day": day, "slot": slot, "hour": hour, "decisions": len(due), "stock": after, "order": order,
         "population": sum(r["alive"] for r in people.values()),
         "commitments": outcomes,
+        **({"checks": deepcopy(checks)} if world.get("inquiry") else {}),
         **({"learning": lessons} if lessons else {}),
         **({"assemblies": deepcopy(world["assemblies"])} if "assemblies" in world else {}),
         "events": updates + deepcopy(events), "lines": world["lines"].copy(),

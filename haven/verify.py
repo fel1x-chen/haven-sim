@@ -33,7 +33,8 @@ def _snapshot(path):
 
 def _replay(db, through, saved, metadata, legacy):
     seed = metadata["seed"]
-    world = new_world(metadata["population"], seed, learning=saved.get("learning", False))
+    world = new_world(metadata["population"], seed, learning=saved.get("learning", False),
+                      inquiry=saved.get("inquiry", False))
     world["demography"] = saved["demography"]
     for key in ("long_memory", "relationships"):
         if key in metadata:
@@ -70,6 +71,8 @@ def verify(path: Path) -> tuple[int, bool]:
             raise ValueError("结算记录与存档进度不符")
         if timing.now(world) != timing.now(saved) or engine.stock(world) != engine.stock(saved):
             raise ValueError(f"第 {count} 轮后的时间或总存粮与存档不符")
+        if saved.get("inquiry") and world.get("commons") != saved.get("commons"):
+            raise ValueError(f"第 {count} 轮后的公开记录与存档不符")
         return count, legacy
 
 

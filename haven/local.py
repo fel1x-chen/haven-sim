@@ -36,6 +36,8 @@ def _action(view):
         return _object({"type": {"const": kind}, **fields})
 
     food = {"item": {"const": "food"}, "qty": number}
+    records = mind.evidence(view)
+    source = {"source": {"enum": list(records)}} if view.get("inquiry") and records else {}
     parts = {"materials": data, "items": strings}
     aid = {"aid": text} if learning else {}
     operation = {"operation": text}
@@ -49,8 +51,8 @@ def _action(view):
         _object({"type": {"const": "exchange"}, "operation": {"const": "offer"},
                  "to": text, "item": text, "qty": number, "until": number}, due=number),
         action("exchange", operation={"enum": ["cancel", "accept", "repay"]}, id=text),
-        action("record", operation={"const": "create"}, name=text, text=text),
-        action("record", operation={"const": "write"}, id=text, text=text),
+        _object({"type": {"const": "record"}, "operation": {"const": "create"}, "name": text, "text": text}, **source),
+        _object({"type": {"const": "record"}, "operation": {"const": "write"}, "id": text, "text": text}, **source),
         action("record", operation={"enum": ["grant", "revoke"]}, id=text, resident=text,
                right={"enum": ["write", "withdraw"]}),
         action("record", operation={"const": "transfer"}, id=text, resident=text),
@@ -61,7 +63,6 @@ def _action(view):
     core = {"site": site, "action": act}
     options = {"expect": text, "message": data, "receive_from": strings,
                "co_parent": {"type": ["string", "null"]}, "need": text}
-    records = mind.evidence(view)
     refs = list(records) + [n["id"] for n in view.get("journal", []) if n["id"] not in records]
     if refs:
         options["ref"] = {"enum": refs}
@@ -74,6 +75,10 @@ def _action(view):
             action("build", operation={"const": "dismantle"}, id=text),
         ])
     future = _object(core, intent=text, **options)
+    if view.get("inquiry"):
+        claims = [k for k, record in records.items() if mind.statement(record)]
+        if claims:
+            options["check"] = {"enum": claims}
     if learning:
         examples = [k for k, e in records.items() if mind.example_for(e, view["self"]["id"])]
         if examples:

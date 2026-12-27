@@ -103,6 +103,10 @@ Residents can make proposals, mislead others or believe a rumor. A local listene
 
 With `message.source`, residents can cite an observed action, quote a message within its original audience or share a journal entry. Each retelling preserves the source ID and a count of how many times the story has been passed on. Listeners can question the claim, test it themselves or pass on a different interpretation. Repetition alone never verifies a claim.
 
+In new worlds, each public record has a stable ID such as `C1` and each edit has its own event ID such as `E10`. Residents can cite the version they actually saw with `message.source` or with `action.source` when creating or editing a record. The engine keeps the author's words even if a citation cannot be attached. If the entire text also appears inside another record visible to the writer at the start of the round, `also_in` lists those versions. Matching text alone cannot establish who copied whom.
+
+Residents can use the optional top-level `check` field to link a visible statement or record version to their own action. The original words, optional prediction and actual result stay in their personal history. A resident can use a later reflection to revisit an earlier judgment about the author. The engine assigns no verdict or automatic trust change. The observer replay distinguishes material shown to a resident, explicit citations and personal checks.
+
 ### Practice, observation and shared work
 
 New worlds track successful practice separately for harvesting, routing power, making objects and assembly work. Practice gradually lowers energy costs. Failed attempts remain available for reflection. Older archives retain their original costs.

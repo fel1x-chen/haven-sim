@@ -63,6 +63,9 @@ judgment、journal 日记、contacts 的 note、outlook 和自评都是个人看
 _LEARNING = """
 self.skills 是各操作成功练习次数，熟练会省力。effort 是当前体力成本，make 数组依次对应成品总重1到8。examples 是自己见过的其他人做法，learning 是本人曾参考的 example 和自己尝试的实际结果 trial。条件不同，结果可能不同。"""
 
+_INQUIRY = """
+commons 里 version 是这版文字的事件编号，author 是作者。名称和正文由人填写。source 指所引版本，root 是引用链起点，hops 是转述次数。同源说法不增加独立证据。also_in 仅表示全文也出现在这些旧记录中，不能推断谁抄了谁。claim 是当时的说法，结果里的 check 是本人想检验的说法。尝试成败只说明这一次的结果，如何理解由你决定。"""
+
 _BUILD = """
 • build，在目的地建固定设施。operation 为 start 时自定英文 name 和 materials（wood、metal、fiber 自由组合，正整数共2至24份）。后续在设施所在地写 id（assemblies 中的 B 编号）。add 另写 item，投入用料不超过剩余清单的手持空物品。work 每次装配已投入的1份材料，另带 tool 手持物品编号可装2份。任何人都能分次投入物品或出工。发起人或其身故后的任何人可 dismantle 拆回原料。build 也可出示 proof。
 设施完工的下轮起，任何人在当地 use、make 或 build 的 work 操作中可另填 aid 为该设施编号以节省体力。节省量取决于设施规模。名称不产生其他效果。
@@ -207,7 +210,7 @@ def _validate(intent, *, sites=None, future=False):
     _object(intent, "decision")
     fields = {"site", "action", "intent", "expect", "message", "co_parent", "receive_from", "ref", "need"}
     allowed = fields if future else fields | {"plan", "repeat", "after", "watch", "watch_board", "reflection",
-                                             "lookup", "recall", "rethink", "learn_from"}
+                                             "lookup", "recall", "rethink", "learn_from", "check"}
     _check(intent.keys() <= allowed, "decision keys, remove " + ", ".join(sorted(intent.keys() - allowed))
            + "。仅保留 " + "、".join(sorted(allowed)) + " 中用到的字段。日记用 reflection 对象，正文写入 note")
     _check(_text(intent.get("site")), "site is required at the same level as action")
@@ -224,7 +227,7 @@ def _validate(intent, *, sites=None, future=False):
         _check(_strings(intent["receive_from"]), "receive_from")
     if intent.get("co_parent") is not None:
         _check(_text(intent["co_parent"]), "co_parent")
-    for field in ("ref", "need", "learn_from"):
+    for field in ("ref", "need", "learn_from", "check"):
         if field in intent:
             _check(_text(intent[field]), field)
     for field in ("lookup", "recall", "watch_board"):
@@ -467,7 +470,7 @@ def review(view, *, thinking=False, local=None):
     else:
         payload = {k: view[k] for k in ("day", "hour", "self", "pursuit", "results", "journal", "contacts",
                                          "reminders", "bulletin", "objects", "practice", "trials",
-                                         "commons", "exchanges", "effort", "assemblies", "examples") if k in view}
+                                         "commons", "exchanges", "effort", "assemblies", "examples", "inquiry") if k in view}
         recent = {r["id"] for r in view["results"]}
         for key in ("memory", "experiences"):
             payload[key] = [e for e in view.get(key, []) if e["id"] not in recent and e["kind"] != "reflection"
@@ -478,6 +481,8 @@ def review(view, *, thinking=False, local=None):
         instructions = _REVIEW + _EVIDENCE
         if "effort" in view:
             instructions += _LEARNING
+        if view.get("inquiry"):
+            instructions += _INQUIRY
         if not view["self"]["goal"]:
             instructions += "\n你目前没有目标。之前的自评只供回忆。本次 verdict 只能是 keep（继续留空）或 revise（自定新目标）。"
     answer, usage = _ask(instructions, payload, lambda value: _validate_review(value, payload), thinking, local)
@@ -496,6 +501,9 @@ def decide(view: dict, *, thinking: bool = False, local=None) -> tuple[dict, dic
     instructions = _INSTRUCTIONS + _EVIDENCE + (_TOOLS if view.get("tools") else "")
     if "effort" in view:
         instructions += _LEARNING + _BUILD
+    if view.get("inquiry"):
+        instructions += _INQUIRY + """
+若自愿用本轮行动检验说法，顶层 check 填可见的发言编号或文字版本编号，可另写 expect。之后可用 reflection.ref 引用自己的操作，revises 指向原日记。公开记录的 create 和 write 可在 action.source 引用可公开的事件编号。引用和检验都用 E 编号，别用名称或 C 编号。"""
     if "pursuit" in view:
         instructions += _PURSUIT
     else:
@@ -506,7 +514,11 @@ def decide(view: dict, *, thinking: bool = False, local=None) -> tuple[dict, dic
         instructions += "\n可按需请求开发新工具，支持可核验的本人行动、食物存取与物品制作。需求不含姓名或私信。"
     instructions += """\n最后核对操作的实际效果。harvest 和 route 只能作 use 的 operation。say 或 respond 只用于同级 message 的 type。
 输出格式 {"intent":"本步目的","site":"目的地代码","action":{"type":"操作名"}}。在 action 内补全操作必需参数。可选顶层字段仅为 expect、message、receive_from、after、watch、watch_board、plan、repeat、co_parent、need、ref、lookup、recall、reflection、rethink"""
-    instructions += ("、learn_from" if "effort" in view else "") + "。不要输出观察数据或未使用的字段。"
+    if "effort" in view:
+        instructions += "、learn_from"
+    if view.get("inquiry"):
+        instructions += "、check"
+    instructions += "。不要输出观察数据或未使用的字段。"
     payload = _payload(view)
     if view["slot"] == "night":
         payload["now"] = "现在是夜间。use 会失败。仅在住宅 rest 可申请床位，bed 与 site 都填住宅编号。其余操作后在 camp 露宿。可用 reflection 记下值得留下的经验。"

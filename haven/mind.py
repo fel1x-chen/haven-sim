@@ -55,6 +55,30 @@ def receipt(world, actor, ref):
             return {k: e[k] for k in ("id", "day", "slot", "actor", "site", "action", "details")}
 
 
+def statement(record):
+    """Keep the exact words and attribution, without importing any quoted evidence."""
+    if record.get("origin") not in ("speech", "record") or not record.get("text"):
+        return None
+    previous = record.get("source", record)
+    claim = {k: record[k] for k in ("id", "actor", "origin", "text", "day", "hour", "record") if k in record}
+    return claim | {"root": previous.get("root", record["id"]), "hops": previous.get("hops", 0)}
+
+
+def _record_claim(ref, author, key, content, when):
+    return {"id": ref, "actor": author, "origin": "record", "record": key, "text": content["text"],
+            **{k: when[k] for k in ("day", "hour", "check") if k in when},
+            **({"source": content["source"]} if "source" in content else {})}
+
+
+def _saved_claims(view):
+    for field in ("memory", "experiences", "trials", "results", "journal"):
+        for item in view.get(field, []):
+            if "check" in item:
+                yield item["check"]
+            if "claim" in item:
+                yield item["claim"]
+
+
 def evidence(view):
     """Only index what reached this resident. A quoted event number grants no access."""
     records = {}
@@ -72,6 +96,18 @@ def evidence(view):
         records.setdefault(r["id"], r | {"actor": view["self"]["id"], "origin": "personal", "ok": "reason" not in r})
     for example in [e["learning"]["example"] for e in records.values() if "learning" in e]:
         records.setdefault(example["id"], example)
+    if view.get("inquiry"):
+        for ref, e in records.items():
+            if (e.get("action") == "record" and e["ok"]
+                    and e["details"]["operation"] in ("create", "write")):
+                d = e["details"]
+                records[ref] = _record_claim(ref, e["actor"], d["id"], d, e)
+        for key, doc in view.get("commons", {}).items():
+            if "version" in doc:
+                ref = doc["version"]
+                records.setdefault(ref, _record_claim(ref, doc["author"], key, doc, doc))
+        for claim in _saved_claims(view):
+            records.setdefault(claim["id"], claim)
     return records
 
 
@@ -107,6 +143,19 @@ def learning(view, ref, event):
         return {"example": example, "trial": trial}
 
 
+def check(view, intent, event):
+    """A resident can compare a claim to a trial without receiving a verdict."""
+    claim = statement(evidence(view).get(intent["check"], {}))
+    if claim:
+        trial = _outcome(event) | {"id": event["id"]}
+        if event["reason"]:
+            trial["reason"] = event["reason"]
+        result = {"claim": claim, "trial": trial}
+        if "expect" in intent:
+            result["expect"] = intent["expect"]
+        return result
+
+
 def transmission(world, view, ref, audience):
     """Quote one visible source. Keep a chain of IDs without conferring firsthand evidence."""
     if not isinstance(ref, str):
@@ -123,8 +172,9 @@ def transmission(world, view, ref, audience):
         allowed = world["messages"][ref]["audience"]
         if allowed is not None and (audience is None or not set(audience).issubset(allowed)):
             return None
-        if previous := record.get("source"):
-            source.update(root=previous["root"], hops=previous["hops"] + 1)
+    if record["origin"] in ("speech", "record"):
+        previous = record.get("source", record)
+        source.update(root=previous.get("root", ref), hops=previous.get("hops", 0) + 1)
         source["text"] = record["text"]
         if "stance" in record:
             source["stance"] = record["stance"]
@@ -154,6 +204,10 @@ def note_source(view, idea):
             return source, "invalid_revision"
         if old.get("about") and old["about"] != other:
             return source, "not_involved"
+        if (other and old.get("about") == other and source["actor"] == view["self"]["id"]
+                and (claim := source.get("check")) and claim["actor"] == other
+                and claim["id"] == old.get("claim", {}).get("id", old.get("ref"))):
+            return source, None
     if other and (other == view["self"]["id"] or other not in _people(source)
                   or (source.get("ok") is False and source["actor"] != other)):
         return source, "not_involved"
@@ -183,12 +237,14 @@ def reflect(world, actor, idea, view):
     event.update(idea, ok=True)
     if source:
         event["basis"] = source["origin"]
+        if world.get("inquiry") and (claim := source.get("check") or statement(source)):
+            event["claim"] = claim
     return event
 
 
 def personal_action(person, record, decision):
     """Keep expectations and unsuccessful attempts out of witness accounts and receipts."""
-    private = {"learning": record["learning"]} if "learning" in record else {}
+    private = {k: record[k] for k in ("learning", "check") if k in record}
     if "expect" in decision:
         private["expect"] = decision["expect"]
     if not record["ok"] and isinstance(decision.get("action"), dict):
@@ -217,7 +273,7 @@ def remember(world, events):
             if "revises" in e:
                 previous = next(n for n in journal if n["id"] == e["revises"])
                 previous["replaced_by"] = e["id"]
-            note = {k: e[k] for k in ("id", "note", "ref", "about", "basis", "revises") if k in e}
+            note = {k: e[k] for k in ("id", "note", "ref", "about", "basis", "revises", "claim") if k in e}
             journal.append({"day": world["day"], **note})
         if kind == "action" and e["ok"] and e["details"].get("to"):
             details = e["details"]
@@ -404,7 +460,8 @@ def recall(world, actor, nearby):
             result["recall"] = person["recall"]
         earlier = [n for n in journal[:-2] if "replaced_by" not in n and n.get("about") in relevant]
         if query:
-            hits = [n for n in journal[:-2] if query == n["id"].casefold() or query in n["note"].casefold()]
+            hits = [n for n in journal[:-2] if query == n["id"].casefold() or query in n["note"].casefold()
+                    or query.upper() == n.get("claim", {}).get("id")]
             earlier = [n for n in earlier if n not in hits] + hits
         notes = earlier[-2:] + journal[-2:]
         result["journal"] = notes
@@ -420,6 +477,7 @@ def recall(world, actor, nearby):
             if query.startswith("e") and query[1:].isdigit():
                 return query.upper() in ids
             return (query.upper() in _people(e) or query in world["residents"][e["actor"]]["name"].casefold()
+                    or query in e.get("check", {}).get("text", "").casefold()
                     or query in e.get("source", {}).get("text", "").casefold()
                     or any(query in e.get(k, "").casefold() for k in ("text", "action", "site", "reason", "expect"))
                     or any(query in str(fields.get(k, "")).casefold()
@@ -431,6 +489,8 @@ def recall(world, actor, nearby):
             ids = {e["id"]} | {e[k]["id"] for k in ("onsite", "proof") if k in e}
             if "learning" in e:
                 ids.add(e["learning"]["example"]["id"])
+            if "check" in e:
+                ids.add(e["check"]["id"])
             exchange = e.get("action") in ("give", "handle") and actor in _people(e) and e.get("ok", False)
             return (matches(e, ids), bool(ids & linked), bool(people & focus), exchange, bool(people & here),
                     bool(people & relevant), e.get("site") == person["site"], e.get("action") in topics)
@@ -474,6 +534,10 @@ def audit(view):
               for e in view.get(key, []) if "learning" in e]
     if linked:
         result["examples"] = list(dict.fromkeys(result.get("examples", []) + linked))
+    if versions := [d["version"] for d in view.get("commons", {}).values() if "version" in d]:
+        result["records"] = versions
+    if claims := list(dict.fromkeys(c["id"] for c in _saved_claims(view))):
+        result["claims"] = claims
     if "practice" in view:
         result["practice"] = view["practice"]
     for field in ("onsite", "proof"):

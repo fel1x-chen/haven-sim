@@ -25,7 +25,7 @@ def _resident(name, born_day, day, rng):
     }
 
 
-def new_world(population: int = 100, seed: int = 42, *, learning=True) -> dict:
+def new_world(population: int = 100, seed: int = 42, *, learning=True, inquiry=True) -> dict:
     if not 1 <= population <= 100:
         raise ValueError("Initial population must be between 1 and 100.")
     rng = Random(seed)
@@ -40,7 +40,7 @@ def new_world(population: int = 100, seed: int = 42, *, learning=True) -> dict:
     reserve = population * 27
     fields, beds, capacity = ("AB", 8, 1) if population == 12 else ("ABCDE", max(1, 4 * population // 5), 4)
     return {
-        "day": 1, "slot": "am", "residents": residents, "learning": learning,
+        "day": 1, "slot": "am", "residents": residents, "learning": learning, "inquiry": inquiry,
         "stores": {"north": reserve // 2, "south": reserve - reserve // 2, **dict.fromkeys(fields, 0)},
         "store_sites": {}, "beds": beds, "lines": [], "capacity": capacity,
         "demography": "natural", "births": [], "deaths": {},

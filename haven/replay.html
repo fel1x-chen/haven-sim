@@ -437,7 +437,9 @@ function selectRun(id,until){
       const entry={ev,index,requestId};
       references.set(ev.id,entry);
       if(ev.need||ev.kind==='extension'||ev.action==='invoke')evolution.push({...ev,index,day:frame.day,slot:frame.slot,requestId});
-      for(const ref of new Set([ev.ref,ev.reply_to,ev.revises,ev.proof?.id,ev.source?.id,exampleOf(ev)?.id].filter(Boolean)))group(replies,ref,entry);
+      const refs=[ev.ref,ev.reply_to,ev.revises,ev.proof?.id,citationOf(ev)?.id,ev.details?.previous,
+        exampleOf(ev)?.id,checkOf(ev)?.claim.id,ev.claim?.id,...(ev.details?.also_in||[])];
+      for(const ref of new Set(refs.filter(Boolean)))group(replies,ref,entry);
       if(ev.kind==='action'){
         decisions.set(index+'/'+ev.actor,ev);
         const input=frame.choices?.[ev.actor];
@@ -473,11 +475,13 @@ const person=()=>rounds[cursor].residents[$('resident').value];
 const nameOf=id=>rounds[cursor].residents[id]?.name||id;
 const recipient=e=>e.details?.to||e.to;
 const isSpeech=e=>e.kind==='say'||e.kind==='respond';
+const citationOf=e=>e.action==='record'?e.details.source:isSpeech(e)?e.source:undefined;
 const filters={
   '全部':()=>true,
   '交流':isSpeech,
   '记忆':e=>e.kind==='reflection',
   '学习':e=>exampleOf(e),
+  '检验':e=>checkOf(e),
   '设施':e=>e.action==='build'||e.details?.aid||e.reason==='unavailable_aid',
   '约定':e=>e.promise||e.suggested||e.delegate||e.kind==='respond'||['exchange','record'].includes(e.action),
   '物品':e=>['make','handle','exchange'].includes(e.action)||e.details?.product||e.details?.device||
@@ -679,8 +683,8 @@ function drawDaily(){
 const topics=['记忆与判断','人际往来','约定与分歧','资源控制','生存与交接'];
 const statusLabel={fulfilled:'按约完成',failed:'尝试未成',different:'执行了其他安排',absent:'无对应行动',expired:'因死亡失效',withdrawn:'本人撤回'};
 const statusOf=id=>outcomes.get(id)?.index<=cursor?statusLabel[outcomes.get(id).status]:'尚未到期';
-const fieldName={memory:'近期见闻',experiences:'旧事',trials:'本人早先的尝试',examples:'可供参考的他人操作',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',results:'近期操作',onsite:'现场发言人的同轮操作',proof:'发言所附回执'};
-const origins={speech:'发言，仅证实说过',personal:'亲历',witness:'现场目击',judgment:'个人判断',receipt:'操作回执'};
+const fieldName={memory:'近期见闻',experiences:'旧事',trials:'本人早先的尝试',examples:'可供参考的他人操作',reminders:'约定提醒',journal:'私人日记',bulletin:'查阅公告',records:'当时展示的公共记录版本 · 未必采信',claims:'个人经历中回想的说法',results:'近期操作',onsite:'现场发言人的同轮操作',proof:'发言所附回执'};
+const origins={speech:'发言，仅证实说过',record:'公共记录，仅证实写过',personal:'亲历',witness:'现场目击',judgment:'个人判断',receipt:'操作回执'};
 const verdicts={start:'首次打算',keep:'保留',revise:'改定',done:'自认达成',drop:'放下'};
 const triggers={start:'首次自主决策',scheduled:'到了自己选的复盘日',requested:'主动提出复盘',failed:'连续两次操作失败',repeated:'同地连续三次相同操作'};
 const personal=e=>!$('resident').value||[e.actor,recipient(e),e.about,e.delegate,e.provider,e.details?.buyer,e.details?.seller,e.details?.resident,...(e.parents||[])].includes($('resident').value);
@@ -727,6 +731,7 @@ for(const label of hasAims?[aimTopic,...topics]:topics){
 }
 const inputOf=e=>rounds[references.get(e.id).index].choices?.[e.actor];
 const exampleOf=e=>e.kind==='action'?rounds[references.get(e.id).index].learning?.[e.actor]?.example:undefined;
+const checkOf=e=>e.kind==='action'?rounds[references.get(e.id).index].checks?.[e.actor]:undefined;
 function research(){
   const frames=rounds.slice(0,cursor+1);
   const usable=frames.some(f=>Object.values(f.choices||{}).some(c=>c.source==='model'));
@@ -951,20 +956,27 @@ function trace(id,back=false){
     add(body,'p',types[skill]+' · 累计成功练习次数　'+previous+' → '+skills[skill],'sub');
   }
   if(e.basis)add(body,'p','判断依据 · '+origins[e.basis],'sub');
+  if(e.claim&&e.claim.id!==e.ref)links(body,'检验关联的原说法 · '+nameOf(e.claim.actor),[e.claim.id]);
   if(e.unapplied)add(body,'p','仅记入个人经历。未采用附加评价或修正 · '+(reasons[e.unapplied.reason]||e.unapplied.reason),'sub');
   if(isSpeech(e)){
     add(body,'p','这是居民的原话或表态。下列操作只证明各自的结算结果。','sub');
     if(action)links(body,'同轮操作 · 观察者视角 · '+describe(action),[action.id]);
     if(e.proof)links(body,'本人出示的结算回执 · '+describe(references.get(e.proof.id).ev),[e.proof.id]);
     if(e.proof_unavailable)add(body,'p','请求附上的操作无法核验，只有原话送达。','sub');
-    if(e.source){
-      const s=e.source;
-      links(body,'引用 · '+nameOf(s.actor)+' · '+origins[s.origin]+' · 第 '+s.hops+' 次传递',[s.id]);
-      const excerpt=s.action?[locationName(s.site),types[s.action]||s.action,s.ok?'操作成功':'操作失败']:[stances[s.stance],s.text];
-      add(body,'p',excerpt.filter(Boolean).join(' · '),'indent');
-      if(s.root!==s.id)links(body,'最初记录 · 观察者视角',[s.root]);
-    }
     if(e.source_unavailable)add(body,'p','未能附上所引来源，只有本次发言送达。','sub');
+  }
+  if(e.action==='record'&&e.ok&&['create','write'].includes(e.details.operation)){
+    add(body,'p','公共记录 '+e.details.id+' · 正文版本 '+id+' · 只证实该作者写下了这些内容。','sub');
+    if(e.details.previous)links(body,'上一版正文',[e.details.previous]);
+    if(e.details.also_in)links(body,'全文也见于以下旧版 · 仅比对文字，无法推断来源',e.details.also_in);
+    if(e.details.source_unavailable)add(body,'p','所引来源不可用，仅保存了作者填写的正文。','sub');
+  }
+  const s=citationOf(e);
+  if(s){
+    links(body,'引用 · '+nameOf(s.actor)+' · '+origins[s.origin]+' · 第 '+s.hops+' 次传递',[s.id]);
+    const excerpt=s.action?[locationName(s.site),types[s.action]||s.action,s.ok?'操作成功':'操作失败']:[stances[s.stance],s.text];
+    add(body,'p',excerpt.filter(Boolean).join(' · '),'indent');
+    if(s.root!==s.id)links(body,'最初记录 · 观察者视角',[s.root]);
   }
   if(e.ok&&['record','exchange'].includes(e.action)){
     const others=prefix.filter(x=>x.id!==id&&x.action===e.action&&x.ok&&x.details.id===e.details.id);
@@ -976,7 +988,16 @@ function trace(id,back=false){
     links(body,'同一件物品 · 截至所选时点',related.map(x=>x.id));
   }
   if(e.intent)add(body,'p','当时的意图　'+e.intent,'sub');
-  if(e.kind==='action'&&data?.expect)add(body,'p','行动前的个人预期　'+data.expect,'indent');
+  const check=checkOf(e);
+  if(check){
+    const c=check.claim;
+    links(body,'本人选择检验的说法 · '+nameOf(c.actor)+' · '+origins[c.origin],[c.id]);
+    add(body,'p',c.text,'indent');
+    if(c.root&&c.root!==c.id)links(body,'最初记录 · 观察者视角',[c.root]);
+    add(body,'p','这次检验仅记入个人经历。操作成败不能直接判定原说法的真伪。','sub');
+  }
+  const expect=check?.expect||data?.expect;
+  if(e.kind==='action'&&expect)add(body,'p','行动前的个人预期　'+expect,'indent');
   if(e.goal)add(body,'p','此后的目标　'+e.goal);
   if(e.outlook)add(body,'p','看法　'+e.outlook);
   if(e.delegate)add(body,'p','委托对象　'+nameOf(e.delegate)+' · 尚需本人行动');
@@ -987,7 +1008,7 @@ function trace(id,back=false){
     const o=outcomes.get(id);
     if(o&&o.index<=cursor&&o.event)inspectButton(line,o.event);
   }
-  if((e.ref||e.reply_to)&&example?.id!==(e.ref||e.reply_to)){
+  if((e.ref||e.reply_to)&&![example?.id,check?.claim.id,s?.id].includes(e.ref||e.reply_to)){
     const ref=e.ref||e.reply_to;
     const linked=references.get(ref);
     if(linked&&linked.index<index){
@@ -1128,8 +1149,11 @@ function trace(id,back=false){
     for(const link of related.slice(0,16)){
       const line=add(body,'p','','indent');
       inspectButton(line,link.ev.id);
-      const learning=exampleOf(link.ev)?.id===id;
-      add(line,'span',nameOf(link.ev.actor)+(learning?' 参考本次操作后尝试 · ':' · ')+describe(link.ev));
+      const x=link.ev;
+      const relation=checkOf(x)?.claim.id===id?'私下检验':x.details?.previous===id?'改写正文':
+        citationOf(x)?.id===id?'引用':x.details?.also_in?.includes(id)?'文字重合':exampleOf(x)?.id===id?'参考本次操作后尝试':
+        x.kind==='reflection'&&x.ok?(x.revises===id?'修正原判断':x.ref===id?'据此反思':'检验后的判断'):'';
+      add(line,'span',[nameOf(x.actor),relation,describe(x)].filter(Boolean).join(' · '));
     }
     if(related.length>16)links(body,'其他关联',related.slice(16).map(a=>a.ev.id));
   }
@@ -1166,7 +1190,10 @@ function renderEntry(e){
   add(card,'p',describe(e),isSpeech(e)?'message':'');
   const example=exampleOf(e);
   if(example)links(card,'本人参考 · '+nameOf(example.actor)+' · '+origins[example.origin],[example.id]);
-  if(isSpeech(e)&&e.source)links(card,'引用 · '+nameOf(e.source.actor)+' · 第 '+e.source.hops+' 次传递',[e.source.id]);
+  const claim=checkOf(e)?.claim,s=citationOf(e);
+  if(claim)links(card,'私下检验 · '+nameOf(claim.actor)+' · '+origins[claim.origin],[claim.id]);
+  if(s)links(card,'引用 · '+nameOf(s.actor)+' · 第 '+s.hops+' 次传递',[s.id]);
+  if(e.details?.previous)links(card,'上一版正文',[e.details.previous]);
   if(e.kind==='extension'&&e.source){
     const source=add(card,'details','');
     add(source,'summary','查看 Python 源码 · '+e.tests+' 项测试及独立审核');
@@ -1206,10 +1233,11 @@ function drawFeed(extend=false){
   $('heading').textContent=history?'能力历程':across?'跨日记录':'当日记录';
   $('scope').hidden=!history;
   const matches=(history?changes:across?prefix:events).filter(e=>personal(e)&&filters[tab](e)&&
-    (!query||[e.id,e.ref,e.reply_to,e.source?.id,e.source?.root,exampleOf(e)?.id,e.intent,e.need,e.reason,e.actor,nameOf(e.actor),locationName(e.site),describe(e)].join(' ').toLowerCase().includes(query)));
+    (!query||[e.id,e.ref,e.reply_to,e.revises,citationOf(e)?.id,citationOf(e)?.root,e.details?.previous,e.details?.also_in,
+      checkOf(e)?.claim.id,e.claim?.id,exampleOf(e)?.id,e.intent,e.need,e.reason,e.actor,nameOf(e.actor),locationName(e.site),describe(e)].join(' ').toLowerCase().includes(query)));
   for(const b of $('tabs').children){
     b.setAttribute('aria-pressed',String(b.textContent===tab));
-    if(['设施','学习'].includes(b.textContent))b.hidden=b.textContent!==tab&&!prefix.some(filters[b.textContent]);
+    if(['设施','学习','检验'].includes(b.textContent))b.hidden=b.textContent!==tab&&!prefix.some(filters[b.textContent]);
   }
   $('count').textContent=matches.length+' 条';
   $('entries').replaceChildren();
