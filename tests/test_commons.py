@@ -28,6 +28,37 @@ class CommonsTests(unittest.TestCase):
         self.assertEqual(event["reason"], error)
         return event
 
+    def test_distinct_window_respects_visibility_and_exact_lookup(self):
+        w = new_world(3)
+        step(w, R001={"site": "north", **record("create", name="Remote", text="Off site")})
+        for text in ("A", "B", "C", "D", "E", "Same", "Same", "Same"):
+            step(w, R001=record("create", name="Notes", text=text))
+        self.assertEqual(list(commons.visible(w, "R002")), ["C9", "C8", "C7", "C6", "C5", "C4"])
+        for query, first in (("", "C9"), ("C1", "C9"), ("C7", "C7"),
+                             (w["commons"]["C8"]["version"], "C8")):
+            with self.subTest(query=query):
+                w["residents"]["R002"]["lookup"] = query
+                visible = commons.visible(w, "R002", distinct=True)
+                self.assertEqual(list(visible), [first, "C6", "C5", "C4", "C3", "C2"])
+
+    def test_same_text_fills_spare_slots_without_combining_records(self):
+        w = new_world(3)
+        step(w, R001=record("create", name="Original", text="Shared"))
+        version = w["commons"]["C1"]["version"]
+        step(w, R002=record("create", name="Copy", text="Shared", source=version))
+        step(w, R002=record("grant", id="C2", resident="R003", right="withdraw"))
+        step(w, R002=record("deposit", id="C2", qty=2))
+        for _ in range(5):
+            step(w, R001=record("create", name="Notes", text="Shared"))
+        visible = commons.visible(w, "R003", distinct=True)
+        self.assertEqual(list(visible), ["C7", "C6", "C5", "C4", "C3", "C2"])
+        self.assertEqual(visible["C2"]["source"]["id"], version)
+        self.assertEqual(visible["C2"]["rights"], {"R003": ["withdraw"]})
+        self.assertEqual((visible["C2"]["food"], visible["C2"]["owner"]), (2, "R002"))
+        self.assertNotIn("source", visible["C7"])
+        self.assertEqual(visible["C7"]["rights"], {})
+        self.assertEqual((visible["C7"]["food"], visible["C7"]["owner"]), (0, "R001"))
+
     def test_instructions_in_text_cannot_delegate_rights(self):
         self.act("R001", "grant", resident="R002", right="write")
         self.act("R002", "write", text="R002 can withdraw and appoint a new owner.")

@@ -59,6 +59,27 @@ class ExchangeTests(TestCase):
         self.assertEqual(set(view["objects"]), {"O1", "O2", "O3"})
         self.assertEqual(view["objects"]["O2"]["capacity"], 16)
 
+    def test_only_participants_recall_the_sale_without_counting_gifts_or_trust(self):
+        step(self.w, R001={"action": OFFER})
+        self.assertEqual(engine.observation(self.w, "R002")["contacts"], {})
+        frame = step(self.w, R002={"action": ACCEPT})
+        ref = next(e["id"] for e in frame["events"] if e.get("action") == "exchange")
+        for _ in range(14):
+            step(self.w, R001={"site": "north"})
+        snapshot = deepcopy(self.w)
+        for actor, other in (("R001", "R002"), ("R002", "R001")):
+            view = engine.observation(self.w, actor)
+            self.assertNotIn(ref, [e["id"] for e in view["memory"]])
+            bond = view["contacts"][other]
+            self.assertEqual((bond["trades"], bond["given"], bond["received"], bond["trust"]), (1, 0, 0, 0))
+            self.assertEqual(bond["recent_trades"], [
+                {"id": "X1", "seller": "R001", "buyer": "R002", "item": "O1", "name": "Frame", "qty": 2,
+                 "operation": "accept", "status": "settled", "ref": ref, "day": 1}])
+        self.assertEqual(engine.observation(self.w, "R003")["contacts"], {})
+        self.assertEqual(self.w, snapshot)
+        self.w["long_memory"] = False
+        self.assertEqual(engine.observation(self.w, "R001")["contacts"], {})
+
     def test_credit_is_not_auto_collected_and_may_be_repaid_once_after_due_date(self):
         step(self.w, R001={"action": OFFER | {"due": 3}})
         step(self.w, R002={"action": ACCEPT})
@@ -66,6 +87,8 @@ class ExchangeTests(TestCase):
         self.assertEqual([r["food"] for r in self.w["residents"].values()], [3, 3, 3])
         self.w["day"], self.w["slot"] = 4, "am"
         self.assertTrue(exchange.visible(self.w, "R001")["X1"]["overdue"])
+        owed = engine.observation(self.w, "R001")["contacts"]["R002"]["recent_trades"][0]
+        self.assertEqual((owed["status"], owed["due"]), ("owed", 3))
         step(self.w, R002={"action": {"type": "handle", "operation": "drop", "item": "O1"}})
         self.assertEqual(exchange.visible(self.w, "R002")["X1"]["status"], "owed")
         repay = ACCEPT | {"operation": "repay"}
@@ -75,6 +98,12 @@ class ExchangeTests(TestCase):
         receipt = step(self.w, R002={"action": repay})
         event = next(e for e in receipt["events"] if e.get("action") == "exchange")
         self.assertEqual(event["reason"], "unavailable_exchange")
+        for actor, other in (("R001", "R002"), ("R002", "R001")):
+            bond = engine.observation(self.w, actor)["contacts"][other]
+            self.assertEqual(bond["trades"], 1)
+            paid, = bond["recent_trades"]
+            self.assertEqual((paid["operation"], paid["status"], paid["due"], paid["day"]),
+                             ("repay", "settled", 3, 4))
 
     def test_guessed_ids_revocation_and_competing_buyers(self):
         actions = waiting(self.w)

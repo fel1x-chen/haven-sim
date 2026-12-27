@@ -20,7 +20,7 @@ def stock(world: dict) -> int:
                   if "source" in p.get("spec", {}) for r in p.get("records", {}).values()))
 
 
-def observation(world: dict, actor: str) -> dict:
+def observation(world: dict, actor: str, *, distinct=True) -> dict:
     people = world["residents"]
     person = people[actor]
     location = person["site"]
@@ -39,7 +39,7 @@ def observation(world: dict, actor: str) -> dict:
     tools = extensions.catalogue(world, actor)
     if offers := exchange.visible(world, actor):
         view["exchanges"] = offers
-    if records := commons.visible(world, actor):
+    if records := commons.visible(world, actor, distinct=distinct):
         view["commons"] = records
     if world.get("inquiry"):
         view["inquiry"] = True
@@ -73,7 +73,9 @@ def observation(world: dict, actor: str) -> dict:
     if "pursuit" in person:
         view["pursuit"] = person["pursuit"].copy()
         view["results"] = deepcopy(person["results"])
-    view.update(mind.recall(world, actor, view["nearby"]))
+    view.update(mind.recall(world, actor, view["nearby"], legacy=not distinct))
+    if world.get("learning") and world.get("long_memory", True) and view.get("results"):
+        view["feedback"] = mind.feedback(person, actor, view["hour"])
     if not world.get("provisioned") and not person["food"]:
         actions = [e for e in view["memory"] if e["kind"] == "action" and e["actor"] == actor]
         view["outcome"] = {
@@ -206,7 +208,7 @@ def _remember(world, active, events, present, decisions, lessons, checks):
         mind.perceive(person, rid, shared[rid], personal[rid])
 
 
-def resolve(world: dict, intents: dict, seed: int) -> dict:
+def resolve(world: dict, intents: dict, seed: int, *, distinct=True) -> dict:
     """Mutate the world by one round and return an independent observer snapshot."""
     day, slot, hour = world["day"], world["slot"], timing.hour(world)
     people = world["residents"]
@@ -216,7 +218,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
     if due != intents.keys():
         raise ValueError("Expected one intent per resident due to decide")
     decisions = intents
-    views = {rid: observation(world, rid) for rid, intent in decisions.items()
+    views = {rid: observation(world, rid, distinct=distinct) for rid, intent in decisions.items()
              if "reflection" in intent or "learn_from" in intent or "check" in intent
              or (world.get("inquiry") and isinstance(intent.get("action"), dict)
                  and intent["action"].get("type") == "record" and intent["action"].get("operation") in ("create", "write"))
@@ -333,6 +335,7 @@ def resolve(world: dict, intents: dict, seed: int) -> dict:
         "day": day, "slot": slot, "hour": hour, "decisions": len(due), "stock": after, "order": order,
         "population": sum(r["alive"] for r in people.values()),
         **({"provisioned": True} if world.get("provisioned") else {}),
+        **({"distinct_records": True} if distinct else {}),
         "commitments": outcomes,
         **({"checks": deepcopy(checks)} if world.get("inquiry") else {}),
         **({"learning": lessons} if lessons else {}),

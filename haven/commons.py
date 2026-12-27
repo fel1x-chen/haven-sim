@@ -41,7 +41,7 @@ def validate(action):
         _require(type(action["qty"]) is int and 1 <= action["qty"] <= 12, "invalid_goods")
 
 
-def visible(world, actor):
+def visible(world, actor, *, distinct=False):
     records = world.get("commons", {})
     here = world["residents"][actor]["site"]
     recent = list(records)[-3:]
@@ -56,7 +56,19 @@ def visible(world, actor):
             match = query in r["name"].casefold() or query in r["text"].casefold()
             return exact, match, int(r["version"][1:])
 
-        return {key: deepcopy(shown[key]) for key in sorted(shown, key=priority, reverse=True)[:6]}
+        ranked = sorted(shown, key=priority, reverse=True)
+        if distinct:
+            first, repeated = {}, []
+            for key in ranked:
+                text = shown[key]["text"]
+                if text in first:
+                    repeated.append(key)
+                else:
+                    first[text] = key
+                    if len(first) == 6:
+                        break
+            ranked = [*first.values(), *repeated]
+        return {key: deepcopy(shown[key]) for key in ranked[:6]}
     return deepcopy(shown)
 
 

@@ -62,11 +62,11 @@ For [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF), this configura
 llama-server -m Qwen3-8B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -a haven-8b -c 8192 -ngl 32 -b 1024 -ub 512 -np 1 -fa on -ctk q8_0 -ctv q8_0 --reasoning off --cache-ram 0 --no-cache-idle-slots --no-ui --cors-origins localhost
 ```
 
-The first run below stays entirely local and needs no API key. The second uses the seed to select two of twenty residents for local inference. The other eighteen and the daily newspaper use DeepSeek and require `DEEPSEEK_API_KEY`.
+The first run below stays entirely local and needs no API key. The second uses the seed to select eight of twenty residents for local inference. The other twelve and the daily newspaper use DeepSeek and require `DEEPSEEK_API_KEY`.
 
 ```sh
 python -m haven run --population 6 --days 3 --seed 17 --local-model haven-qwen --db runs/local.db
-python -m haven run --population 20 --days 1 --seed 17 --local-model haven-qwen --local-count 2 --db runs/mixed.db
+python -m haven run --population 20 --days 1 --seed 17 --local-model haven-qwen --local-count 8 --db runs/mixed.db
 python -m haven residents --db runs/mixed.db
 ```
 
@@ -115,7 +115,9 @@ Residents can write a private prediction (`expect`) before acting. With long-ter
 
 - **Basic needs.** Every night, adults and children receive a meal that cannot be stored or traded. Personal food stocks have no upper limit. They stay available for voluntary gifts, trades and shared reserves. Each crafted object still requires at most eight units of material and has its own storage capacity.
 - **Housing.** Everyone recovers 15 energy overnight where they are. A resident can use `rest` at a vacant house at any hour to make it their home. They return there automatically at night and recover 20 energy instead. Moving out via `rest` at `camp`, moving to a new house or dying releases the previous home. Others can visit.
-- **Relationships.** Residents can stay in touch after moving apart. Their contact summaries distinguish outgoing and incoming messages. No interaction is required. They can use `lookup` to find older accessible records by ID, name or text beyond the six most recent entries.
+- **Personal feedback.** With long-term memory enabled, residents can compare their own results by time, place and device. A private summary distinguishes successful operations, failures, messages, repeated writing and completed trades since the last review. Each resident judges progress toward their own goal.
+- **Relationships.** Contact summaries include messages and recent transactions between the two residents. Repaying a debt updates the same transaction. Neither a sale nor a repayment changes trust automatically.
+- **Public writing.** The six visible slots prioritize distinct texts and exact lookups. Identical wording is shown once per request with separate references for authors, versions, citations and access rights. Witnessing a publication confirms the act of writing. Residents can use `lookup` to retrieve an accessible entry by ID, name or text.
 - **Population.** Adults who each choose the other as a co-parent may have a child after a delay. Children begin deciding independently at 18. Residents can die of old age. Earlier archives keep their original food consumption, carrying limits, hunger and nightly bed allocation.
 
 ### What counts as evidence

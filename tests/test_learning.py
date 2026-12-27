@@ -1,5 +1,7 @@
 import json
+from copy import deepcopy
 from unittest import TestCase
+from unittest.mock import patch
 
 from haven import brains, engine, local, mind
 from haven.population import new_world
@@ -11,6 +13,53 @@ def action(frame, actor):
 
 
 class LearningTests(TestCase):
+    def test_private_feedback_keeps_attempt_conditions_across_reviews(self):
+        w = new_world(2)
+        aim = {"day": 1, "hour": 6, "review_day": 2, "goal": "try", "test": "result"}
+        use = {"type": "use", "device": "A", "operation": "harvest"}
+        step(w, R001={"site": "A", "pursuit": aim, "action": use}, R002={"site": "A", "action": use})
+        step(w, R001={"site": "A", "action": use | {"device": "farms.A"}})
+        step(w, R001={"site": "A", "action": use | {"aid": "missing"}, "pursuit": aim | {"hour": 20}})
+        view = engine.observation(w, "R001")
+        feedback = view["feedback"]
+        self.assertEqual(feedback["failures"], {"unavailable_aid": 1})
+        self.assertEqual(feedback["history"]["conditions"], [
+            {"hour": 6, "device": "A", "results": {"ok": 1}},
+            {"hour": 12, "device": "farms.A", "results": {"wrong_slot": 1}},
+            {"hour": 20, "device": "A", "results": {"unavailable_aid": 1}}])
+        self.assertNotIn("farms.A", json.dumps(engine.observation(w, "R002")))
+        response = {"verdict": "keep", "assessment": "try again", "ref": view["results"][-1]["id"], "days": 1}
+        with patch("haven.brains.request_json", return_value=(response, {})) as ask:
+            brains.review(view)
+            self.assertEqual(ask.call_args.args[1]["feedback"], feedback)
+        w["long_memory"] = False
+        self.assertNotIn("feedback", engine.observation(w, "R001"))
+
+    def test_witnessing_publications_preserves_distinct_events_and_shared_wording(self):
+        w = new_world(2)
+        aim = {"day": 1, "hour": 6, "review_day": 5}
+        write = {"type": "record", "operation": "create", "name": "Note", "text": "We met today"}
+        original = action(step(w, R001={"action": write, "pursuit": aim}), "R001")
+        quote = action(step(w, R002={"action": write | {"source": original["id"]}}), "R002")
+        step(w, R001={"action": write})
+        view = engine.observation(w, "R001")
+        before = deepcopy(view)
+        payload = brains._payload(view)
+        self.assertEqual(before, view)
+        self.assertEqual(payload["wording"], {"T1": write["text"]})
+        self.assertEqual(json.dumps(payload).count(write["text"]), 1)
+        self.assertEqual(payload["feedback"]["same_as_last_write"], 2)
+        self.assertEqual(payload["feedback"]["sent"], 0)
+        self.assertEqual(payload["feedback"]["trades"], 0)
+        self.assertEqual(payload["commons"]["C2"]["source"]["root"], original["id"])
+        self.assertEqual(mind.evidence(view)[quote["id"]]["origin"], "record")
+        self.assertEqual(len(payload["commons"]), 3)
+        ref = message(step(w, R001={"message": say("Did we meet?")}))
+        step(w, R002={"message": say("No", reply_to=ref)})
+        updated = engine.observation(w, "R001")["feedback"]
+        self.assertEqual(updated["same_as_last_write"], 2)
+        self.assertEqual(updated["addressed_to_me"], 1)
+
     def test_witness_can_try_another_method_and_remember_the_actual_cost(self):
         w = new_world(3)
         w["demography"] = "fixed"

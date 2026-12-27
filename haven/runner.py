@@ -80,6 +80,10 @@ def _answers(call, requests, workers, metadata):
 
 def _decisions(archive, world, metadata, workers, policy):
     pending = archive.pending(with_inputs=True)
+    # Finish an interrupted round with the same evidence window its first resident saw.
+    distinct = all(entry.get("_input", entry).get("distinct_records", False)
+                   for entry in pending.values()
+                   if "_review" in entry or entry.get("_input", {}).get("source") == "model")
     reviews = {actor: entry for actor, entry in pending.items() if "_review" in entry}
     intents = {actor: entry for actor, entry in pending.items() if actor not in reviews}
     plans = world.get("plans", {})
@@ -93,7 +97,7 @@ def _decisions(archive, world, metadata, workers, policy):
             intent = _baseline(engine.observation(world, actor), metadata["seed"])
             intent["_input"] = {"source": "baseline"}
         else:
-            view = engine.observation(world, actor)
+            view = engine.observation(world, actor, distinct=distinct)
             routine = view.get("routines", {}).get(world["slot"])
             if (routine and actor not in reviews and not mind.review_reason(view)
                     and not view.keys() & {"wake", "lookup", "recall"}):
@@ -115,7 +119,8 @@ def _decisions(archive, world, metadata, workers, policy):
         reasons = {actor: mind.review_reason(view) for actor, view in requests.items() if actor not in reviews}
         due = {actor: requests[actor] for actor, reason in reasons.items() if reason}
         for actor, review, usage in _answers(brains.review, due, workers, metadata):
-            reviews[actor] = {"_review": review | {"trigger": reasons[actor]}, "usage": usage}
+            reviews[actor] = {"_review": review | {"trigger": reasons[actor]}, "usage": usage,
+                              "distinct_records": distinct}
             archive.record(actor, reviews[actor], usage)
         for actor, entry in reviews.items():
             view = requests[actor]
@@ -130,11 +135,11 @@ def _decisions(archive, world, metadata, workers, policy):
             intent = intent | {"pursuit": prior["_review"]}
             audit["review_calls"] = prior["usage"].get("calls", 1)
             usage = brains.combine_usage(prior["usage"], usage)
-        audit.update(source="model", calls=usage.get("calls", 1), usage=usage)
+        audit.update(source="model", calls=usage.get("calls", 1), usage=usage, distinct_records=distinct)
         intent = intent | {"_input": audit}
         archive.record(actor, intent, usage, prior=prior)
         intents[actor] = intent
-    return intents
+    return intents, distinct
 
 
 def _end_day(archive, world, frame, mode, policy):
@@ -167,7 +172,7 @@ def execute(archive: Archive, rounds: int | None, workers: int = 4, progress=Non
             break
         if world["slot"] == "am":
             extensions.publish(world)
-        intents = _decisions(archive, world, metadata, workers, policy)
+        intents, distinct = _decisions(archive, world, metadata, workers, policy)
         choices = {}
         for actor in sorted(intents):
             intent = intents[actor]
@@ -176,7 +181,7 @@ def execute(archive: Archive, rounds: int | None, workers: int = 4, progress=Non
                 if key in intent:
                     choice[key] = intent[key]
             choices[actor] = choice
-        frame = engine.resolve(world, intents, metadata["seed"])
+        frame = engine.resolve(world, intents, metadata["seed"], distinct=distinct)
         frame["choices"] = choices
         frame["extensions"] = policy
         if frame["slot"] == "night":

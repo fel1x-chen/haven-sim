@@ -52,7 +52,7 @@ def _replay(db, through, saved, metadata, legacy):
         for intent in intents.values():
             intent.pop("_input", None)
         try:
-            actual = engine.resolve(world, intents, seed)
+            actual = engine.resolve(world, intents, seed, distinct=expected.get("distinct_records", False))
         except (ValueError, RuntimeError) as exc:
             raise ValueError(f"第 {turn} 轮无法结算 · {exc}") from exc
         if legacy:

@@ -1,5 +1,6 @@
 """Personal evidence, estimates of other people and selective episodic recall."""
 
+from collections import Counter
 from copy import deepcopy
 from itertools import chain
 
@@ -27,13 +28,40 @@ def split_review(review):
     return pursuit.pop("goal", ""), pursuit
 
 
+def _new_bond(world, other):
+    return {"name": world["residents"][other]["name"], "trust": 0, "messages": 0, "given": 0, "received": 0}
+
+
 def _bond(world, actor, other):
     person = world["residents"][actor]
     contacts = person.setdefault("contacts", {})
-    bond = contacts.setdefault(other, {"name": world["residents"][other]["name"], "trust": 0,
-                                       "messages": 0, "given": 0, "received": 0})
+    bond = contacts.setdefault(other, _new_bond(world, other))
     bond["last_day"] = world["day"]
     return bond
+
+
+def _trade_contacts(world, actor):
+    """Keep the latest private receipt for each deal, so repayment is not another sale."""
+    person = world["residents"][actor]
+    past = person.get("episodes", []) if world.get("long_memory", True) else []
+    trades = {}
+    for event in chain(reversed(person.get("memory", [])), reversed(past)):
+        if event.get("action") != "exchange" or not event["ok"]:
+            continue
+        d = event["details"]
+        if d["operation"] not in ("accept", "repay"):
+            continue
+        other = d["buyer"] if actor == d["seller"] else d["seller"]
+        receipt = {k: d[k] for k in ("id", "seller", "buyer", "item", "name", "qty", "due", "operation", "status")
+                   if k in d}
+        trades.setdefault(other, {}).setdefault(d["id"], receipt | {"ref": event["id"], "day": event["day"]})
+    result = {}
+    for other, receipts in trades.items():
+        recent = list(receipts.values())[:2]
+        bond = person.get("contacts", {}).get(other) or _new_bond(world, other)
+        result[other] = bond | {"trades": len(receipts), "recent_trades": recent,
+                                "last_day": max(bond.get("last_day", 0), recent[0]["day"])}
+    return result
 
 
 def _people(event):
@@ -352,7 +380,75 @@ def _bulletin(world, query):
     return results
 
 
-def _practice(person, actor, recalled):
+def _method(e, *, legacy=False):
+    kind = e["action"]
+    args = e.get("details", {}) | e.get("attempt", {})
+    op = args.get("operation")
+    if not legacy and kind == "use" and op in ("harvest", "route"):
+        return op
+    if kind in ("handle", "use", "invoke", "exchange", "record", "build"):
+        return [kind, op, args.get("name") if kind == "invoke" else None]
+    return kind
+
+
+def feedback(person, actor, hour):
+    """Summarize only the resident's own observations. A publication is not an outcome of its story."""
+    pursuit = person["pursuit"]
+    since = pursuit["day"], pursuit["hour"]
+    completed, failed = Counter(), Counter()
+    sent = incoming = trades = 0
+    latest = person["results"][-1]
+    writings = Counter()
+    last_text = None
+    own_messages = set()
+    target = _method(latest)
+    conditions = {}
+    for e in chain(person.get("episodes", []), person["memory"]):
+        if (e["kind"] == "action" and e["actor"] == actor and e["site"] == latest["site"]
+                and _method(e) == target):
+            device = None
+            if e["action"] in ("harvest", "route", "use", "invoke"):
+                device = e.get("attempt", {}).get("device", e["details"].get("device"))
+            if e["ok"] and e["action"] in ("harvest", "route"):
+                device = e["site"] if e["action"] == "harvest" else "switch"
+            result = conditions.setdefault((e["hour"], device), Counter())
+            result["ok" if e["ok"] else e["reason"]] += 1
+        if e["kind"] in ("say", "respond") and e["actor"] == actor:
+            own_messages.add(e["id"])
+        if (e["day"], e["hour"]) < since:
+            continue
+        if e["kind"] in ("say", "respond"):
+            sent += e["actor"] == actor
+            addressed = e.get("to") == actor or e.get("ref", e.get("reply_to")) in own_messages
+            incoming += addressed and e["actor"] != actor
+            continue
+        if e["kind"] != "action":
+            continue
+        action, details = e["action"], e["details"]
+        if action == "exchange" and e["ok"] and details["operation"] == "accept":
+            trades += 1
+        if e["actor"] != actor:
+            continue
+        if e["ok"]:
+            completed[action] += 1
+            if action == "record" and "text" in details:
+                last_text = details["text"]
+                writings[last_text] += 1
+        else:
+            failed[e["reason"]] += 1
+    feedback = {"since": list(since), "operations": completed, "failures": failed, "sent": sent,
+                "addressed_to_me": incoming, "trades": trades}
+    if writings:
+        feedback["same_as_last_write"] = writings[last_text]
+    if any(totals.keys() - {"ok"} for totals in conditions.values()):
+        ranked = sorted(conditions.items(), key=lambda row: (row[0][0] == hour, row[1].total()), reverse=True)
+        feedback["history"] = {"site": latest["site"], "method": target,
+                               "conditions": [{"hour": h, "device": device, "results": totals}
+                                              for (h, device), totals in ranked[:6]]}
+    return feedback
+
+
+def _practice(person, actor, recalled, *, legacy=False):
     """Compare an operation with this resident's own history, including contrary outcomes."""
     recent = person.get("results", [])
     if not recent:
@@ -369,15 +465,8 @@ def _practice(person, actor, recalled):
     def parameters(e):
         return e.get("details", {}) | e.get("attempt", {})
 
-    def operation(e):
-        kind = e["action"]
-        if kind in ("handle", "use", "invoke", "exchange", "record", "build"):
-            args = parameters(e)
-            return kind, args.get("operation"), args.get("name") if kind == "invoke" else None
-        return kind
-
-    target = operation(latest)
-    history = [e for e in own if operation(e) == target]
+    target = _method(latest, legacy=legacy)
+    history = [e for e in own if _method(e, legacy=legacy) == target]
     ids = {e["id"] for e in history}
     note = next((n for n in reversed(person.get("journal", []))
                  if n.get("ref") in ids and "replaced_by" not in n), None)
@@ -432,7 +521,7 @@ def _examples(person, actor, recalled):
         recalled["examples"] = [example for _, example in ranked[:2]]
 
 
-def recall(world, actor, nearby):
+def recall(world, actor, nearby, *, legacy=False):
     person = world["residents"][actor]
     contacts = person.get("contacts", {})
     memory = person.get("memory", [])
@@ -518,10 +607,13 @@ def recall(world, actor, nearby):
                 recalled[-1] = fact
         result["experiences"] = recalled
         relevant.update(e["actor"] for e in recalled)
-        _practice(person, actor, result)
+        _practice(person, actor, result, legacy=legacy)
         if world.get("learning"):
             _examples(person, actor, result)
     if world.get("relationships", True):
+        partners = _trade_contacts(world, actor)
+        contacts = contacts | partners
+        relevant.update(partners)
         if world.get("provisioned"):
             relevant.update(rid for rid, c in contacts.items() if c.get("messages"))
         ranked = sorted(contacts.keys() & relevant, key=lambda rid: (rid in focus, rid in here,
@@ -546,6 +638,8 @@ def audit(view):
         result["claims"] = claims
     if "practice" in view:
         result["practice"] = view["practice"]
+    if "feedback" in view:
+        result["feedback"] = view["feedback"]
     for field in ("onsite", "proof"):
         ids = [e[field]["id"] for key in ("memory", "experiences", "reminders", "bulletin")
                for e in view.get(key, []) if field in e]

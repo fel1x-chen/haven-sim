@@ -67,6 +67,21 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(restored.history()), 1)
         self.assertFalse(restored.pending())
 
+    def test_resume_preserves_old_evidence_until_the_end_of_the_round(self, decide):
+        from tests.test_society import step
+        world = new_world(2)
+        for text in ("First", "Other", *["Same"] * 5):
+            step(world, R001={"action": {"type": "record", "operation": "create", "name": "Log", "text": text}})
+        archive = self.start(world)
+        archive.record("R001", WAIT | {"_input": {"source": "model"}}, USAGE)
+        decide.return_value = WAIT, USAGE
+        execute(archive, 2)
+        old, updated = archive.history()
+        self.assertNotIn("distinct_records", old)
+        self.assertTrue(updated["distinct_records"])
+        self.assertNotIn("C1", decide.call_args_list[0].args[0]["commons"])
+        self.assertIn("C1", decide.call_args_list[1].args[0]["commons"])
+
     def test_plan_survives_restart_but_stops_after_failed_step(self, decide):
         invalid_rest = {"site": "H01", "action": {"type": "rest", "bed": "H01"}}
         first = {**WAIT, "plan": [invalid_rest, WAIT]}

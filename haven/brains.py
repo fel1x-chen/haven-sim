@@ -67,7 +67,11 @@ _LEARNING = """
 self.skills 是各操作成功练习次数，熟练会省力。effort 是当前体力成本，make 数组依次对应成品总重1到8。examples 是自己见过的其他人做法，learning 是本人曾参考的 example 和自己尝试的实际结果 trial。条件不同，结果可能不同。"""
 
 _INQUIRY = """
-commons 里 version 是这版文字的事件编号，author 是作者。名称和正文由人填写。source 指所引版本，root 是引用链起点，hops 是转述次数。同源说法不增加独立证据。also_in 仅表示全文也出现在这些旧记录中，不能推断谁抄了谁。claim 是当时的说法，结果里的 check 是本人想检验的说法。尝试成败只说明这一次的结果，如何理解由你决定。"""
+commons 里 version 是这版文字的事件编号，author 是作者。text_ref 指向 wording 中的原文，同文共用一份，T 编号只是文字索引。目击 record 或自己写入成功，只能确认写过这些话。文中的见面、读数、物品、承诺要另看亲历或回执。source 指所引版本，root 是引用链起点，hops 是转述次数。同源说法不增加独立证据。also_in 仅表示文字重合，不能推断谁抄了谁。claim 是当时的说法，结果里的 check 是本人想检验的说法。"""
+
+_FEEDBACK = """
+feedback 统计自上次自评起的亲历。operations 是已执行操作，failures 按原因计数。same_as_last_write 含本次统计中与最后一篇同文的写入。sent 是发言数，addressed_to_me 是收到的定向发言数，trades 是本人实际成交数。contacts 的 recent_trades 是双方成交与付款记录，qty 为粮价。
+history 按小时和设备对照同地同操作的个人经历，含更早的尝试。对照 results 的 expect 与实际结果、自己想看到的 test，哪些相符，哪些还有疑问？时间按 day 和 hour，行动次数不等于天数。你可以坚持、调整、追问、推翻旧判断或暂不下结论。"""
 
 _BUILD = """
 • build，在目的地建固定设施。operation 为 start 时自定英文 name 和 materials（wood、metal、fiber 自由组合，正整数共2至24份）。后续在设施所在地写 id（assemblies 中的 B 编号）。add 另写 item，投入用料不超过剩余清单的手持空物品。work 每次装配已投入的1份材料，另带 tool 手持物品编号可装2份。任何人都能分次投入物品或出工。发起人或其身故后的任何人可 dismantle 拆回原料。build 也可出示 proof。
@@ -435,6 +439,29 @@ _LEGACY_NOTES = {
 }
 
 
+def _separate_writing(data):
+    """Share literal wording, never the event, attribution, rights or evidence behind it."""
+    index = {}
+
+    def pack(item):
+        if isinstance(item, list):
+            return [pack(v) for v in item]
+        if not isinstance(item, dict):
+            return item
+        result = {k: v if k in ("args", "suggested", "promise") else pack(v) for k, v in item.items()}
+        if isinstance(item.get("text"), str) and ("author" in item or item.get("origin") == "record"
+                                                 or item.get("operation") in ("create", "write")):
+            text = result.pop("text")
+            result["text_ref"] = index.setdefault(text, f"T{len(index) + 1}")
+        return result
+
+    for key in ("commons", "results", "memory", "experiences", "trials", "journal", "bulletin", "reminders"):
+        if key in data:
+            data[key] = pack(data[key])
+    if index:
+        data["wording"] = {ref: body for body, ref in index.items()}
+
+
 def _payload(view):
     """Keep stable fields first and send one copy of each receipt or note."""
     stable = ("capacity", "beds", "workshops", "sites", "farms", "pursuit", "self", "journal")
@@ -476,6 +503,14 @@ def _payload(view):
                     rest.pop(k, None)
             rows.append([*(item[k] for k in fields), rest])
         data[key] = rows
+    if view.get("inquiry"):
+        _separate_writing(data)
+    if "feedback" in view:
+        if "examples" in view:
+            data["examples"] = [
+                e | {"device": e["site"] if e["action"] == "harvest" else "switch"}
+                if e["ok"] and e["action"] in ("harvest", "route") else e for e in view["examples"]]
+        data["feedback"] = data.pop("feedback")
     return data
 
 
@@ -489,7 +524,7 @@ def review(view, *, thinking=False, local=None):
         payload = {k: view[k] for k in ("day", "hour", "self", "pursuit", "results", "journal", "contacts",
                                          "reminders", "bulletin", "objects", "practice", "trials",
                                          "commons", "exchanges", "effort", "assemblies", "examples", "inquiry",
-                                         "provisioned", "occupant") if k in view}
+                                         "provisioned", "occupant", "feedback") if k in view}
         recent = {r["id"] for r in view["results"]}
         for key in ("memory", "experiences"):
             payload[key] = [e for e in view.get(key, []) if e["id"] not in recent and e["kind"] != "reflection"
@@ -502,6 +537,8 @@ def review(view, *, thinking=False, local=None):
             instructions += _LEARNING
         if view.get("inquiry"):
             instructions += _INQUIRY
+        if "feedback" in view:
+            instructions += _FEEDBACK
         if not view["self"]["goal"]:
             instructions += "\n你目前没有目标。之前的自评只供回忆。本次 verdict 只能是 keep（继续留空）或 revise（自定新目标）。"
     answer, usage = _ask(instructions, payload, lambda value: _validate_review(value, payload), thinking, local)
@@ -521,7 +558,7 @@ def decide(view: dict, *, thinking: bool = False, local=None) -> tuple[dict, dic
     if provisioned:
         conditions = (_PROVISIONED + "每晚有住处自动回家恢复20体力，无住处留在当地恢复15。"
                       "contacts 的 outgoing、incoming 分别是自己发给对方和对方发给自己的定向消息次数，省略为零。"
-                      "commons 展示最近六条可见记录，lookup 也可按记录编号、标题或内容查找。")
+                      "commons 最多展示六条可见记录，优先不同正文，lookup 可按记录编号、标题或内容查找。")
         capacity = "每件成品最多用8份材料"
         rest = ("任意时段变更住处。site 为 H 开头的空住宅时入住或搬家，camp 时退住。bed 可省略。"
                 "self.home 是自己的长期住处，不必重复申请。只有在住宅才看得到该处 occupant。")
@@ -537,6 +574,8 @@ def decide(view: dict, *, thinking: bool = False, local=None) -> tuple[dict, dic
 若自愿用本轮行动检验说法，顶层 check 填可见的发言编号或文字版本编号，可另写 expect。之后可用 reflection.ref 引用自己的操作，revises 指向原日记。公开记录的 create 和 write 可在 action.source 引用可公开的事件编号。引用和检验都用 E 编号，别用名称或 C 编号。"""
     if "pursuit" in view:
         instructions += _PURSUIT
+        if "feedback" in view:
+            instructions += _FEEDBACK
     else:
         instructions += "\n若改变目标，可在 reflection 写入 goal。"
     if view.get("development") == "off":
@@ -552,7 +591,10 @@ def decide(view: dict, *, thinking: bool = False, local=None) -> tuple[dict, dic
     instructions += "。不要输出观察数据或未使用的字段。"
     payload = _payload(view)
     if provisioned:
-        payload["now"] = "本轮 use 可用。" if view["slot"] == "am" else "本轮 use 不可用。"
+        payload["now"] = f"当前是第{view['day']}天 {view['hour']:02d}:00（{view['slot']}）。"
+        payload["now"] += "本轮 use 可用。" if view["slot"] == "am" else "本轮 use 不可用。"
+        if "feedback" in view:
+            payload["now"] += "亲历以实际结算为准。文字可表达猜想或创作，写下某事只会改变记录。"
     elif view["slot"] == "night":
         payload["now"] = "现在是夜间。use 会失败。仅在住宅 rest 可申请床位，bed 与 site 都填住宅编号。其余操作后在 camp 露宿。可用 reflection 记下值得留下的经验。"
     elif view["slot"] == "am":
