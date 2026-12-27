@@ -86,7 +86,9 @@ Start the live dashboard in a separate terminal while a simulation is running.
 python -m haven dashboard --db runs/island.db
 ```
 
-Open [Haven on this computer](http://127.0.0.1:8765/). The read-only view refreshes every three seconds. Filter by model or location and select a resident to see their aims, private messages and recent actions. Submitted choices remain provisional until the round settles. Pausing the dashboard only stops page updates. Press Ctrl+C in the dashboard terminal to stop its local server.
+Open [Haven on this computer](http://127.0.0.1:8765/). The dashboard combines live activity, resident profiles, social observations, the daily paper and event replay. Filter by model or location, select a resident and follow their history. Historical views share the selected round. New rounds load in the background without moving you forward. Choose **最新** to jump to the latest settled round.
+
+The live view refreshes every three seconds. Submitted choices remain provisional until the round settles. Pausing the dashboard only stops page updates. The local, read-only server exposes private messages to the observer. Press Ctrl+C in its terminal to stop it.
 
 Open **居民总览** (Residents) to see everyone at the selected time. Select a name to inspect the model, personal traits, interests, trade-offs, and current aim. Choose **个人经历** (Personal history) to follow decisions and open the numbered events behind a reassessment.
 

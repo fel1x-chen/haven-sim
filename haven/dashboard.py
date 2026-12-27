@@ -4,9 +4,10 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import sqlite3
 
-from . import runner, timing
+from . import report, runner, timing
 from .archive import _encode
 
 
@@ -81,6 +82,23 @@ def snapshot(path: Path):
                 "people": people, "events": events, "daily": daily}
 
 
+def history(path: Path, after: int):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("BEGIN")
+        metadata, = db.execute("SELECT metadata FROM state").fetchone()
+        rows = db.execute("SELECT frame FROM frames WHERE turn > ? ORDER BY turn", (after,))
+        frames = [json.loads(raw) for raw, in rows]
+    return report._dataset(frames, json.loads(metadata)) if frames else [None, []]
+
+
+def page():
+    template = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+    replay = Path(__file__).with_name("replay.html").read_text(encoding="utf-8")
+    shared = replay.split("<!-- observer view -->")[1].split("<!-- standalone -->")[0]
+    view, script = shared.split("<!-- observer logic -->")
+    return template.replace("__REPLAY_VIEW__", view).replace("__REPLAY_SCRIPT__", script)
+
+
 def server(path: Path, port: int):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -95,10 +113,16 @@ def server(path: Path, port: int):
             if len(hosts) != 1 or hosts[0] not in allowed:
                 return self.send_error(403)
             if self.path == "/":
-                data = Path(__file__).with_name("dashboard.html").read_bytes()
+                data = page().encode("utf-8")
                 content_type = "text/html"
             elif self.path == "/api/state":
                 data = _encode(snapshot(path)).encode("utf-8")
+                content_type = "application/json"
+            elif self.path.partition("?")[0] == "/api/history":
+                match = re.fullmatch(r"/api/history\?after=([0-9]{1,19})", self.path)
+                if not match or int(match[1]) > 2**63 - 1:
+                    return self.send_error(400)
+                data = _encode(history(path, int(match[1]))).encode("utf-8")
                 content_type = "application/json"
             else:
                 return self.send_error(404)

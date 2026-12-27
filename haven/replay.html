@@ -4,8 +4,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Haven · 社会模拟观察记录</title>
+<!-- observer view -->
 <style>
-:root{--ink:#202e2b;--muted:#586964;--teal:#0b6454;--line:#d5dbd3;--wash:#e6efe8;--rust:#aa4726;--paper:#f8f8f3;--serif:Georgia,"Songti SC",SimSun,serif}
+:root,:host{--ink:#202e2b;--muted:#586964;--teal:#0b6454;--line:#d5dbd3;--wash:#e6efe8;--rust:#aa4726;--paper:#f8f8f3;--serif:Georgia,"Songti SC",SimSun,serif}
 *{box-sizing:border-box}
 body{margin:0 auto;max-width:1240px;background:var(--paper);color:var(--ink);padding:0 4%;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 header,nav,.row,.byline,.stats,.tabs,.time{display:flex;align-items:center;gap:12px}
@@ -251,6 +252,7 @@ pre{max-height:440px;overflow:auto;background:#edf1ec;border-radius:4px;padding:
     <button id="prev" aria-label="上一轮">‹</button>
     <select id="slot" aria-label="查看截至哪一轮"></select>
     <button id="next" aria-label="下一轮">›</button>
+    <button id="jumpLatest" hidden>最新</button>
   </div>
   <div class="people-tools">
     <button id="toggleRoster" aria-expanded="false" aria-controls="roster">居民总览</button>
@@ -358,11 +360,11 @@ pre{max-height:440px;overflow:auto;background:#edf1ec;border-radius:4px;padding:
   </section>
 </main>
 <footer>只读回放 · 所有时间均为模拟时间。居民筛选按事件当事人匹配，记录包含观察者可见的私信。</footer>
-<script id="records" type="application/json">__HAVEN_DATA__</script>
+<!-- observer logic -->
 <script>
 'use strict';
-const $=id=>document.getElementById(id);
-const datasets=JSON.parse($('records').textContent);
+function mountReplay(root,datasets,navigate){
+const $=id=>root.getElementById(id);
 const slots={am:'早晨',pm:'午后',night:'夜间',event:'按需唤醒'};
 const sites={A:'East Farm',B:'South Farm',C:'West Farm',D:'North Farm',E:'Central Farm',station:'Beacon Power',
   square:'Union Square',camp:'Ridge Camp',north:'North Market',south:'South Market',hospital:'Haven Clinic',
@@ -446,8 +448,25 @@ function selectRun(id,until){
   reasons.invalid_bed=provisioned?'住所无效':'床位无效';
   for(const map of [references,replies,days,sources,seen,outcomes,decisions])map.clear();
   issues.length=evolution.length=trail.length=0;
-  for(const [index,frame] of rounds.entries()){
+  $('day').replaceChildren();
+  indexRounds(0);
+  $('mode').textContent=groupsOf(meta).length?initialModels(meta):meta.mode==='deepseek'?'DeepSeek · '+meta.model:
+    meta.mode==='rotation'?'Power Rotation · 脚本对照':'Baseline · 规则对照';
+  $('resident').replaceChildren();
+  rosterId=undefined;
+  $('rosterQuery').value='';
+  $('rosterList').scrollTop=0;
+  $('request').replaceChildren();
+  $('filter').value='';
+  $('across').checked=false;tab='全部';
+  const i=until?rounds.findLastIndex(f=>stamp(f)<=stamp(until)):rounds.length-1;
+  show(Math.max(0,i));
+}
+function indexRounds(start){
+  for(let index=start;index<rounds.length;index++){
+    const frame=rounds[index];
     if(frame.slot==='night'&&frame.daily) issues.push(index);
+    if(!days.has(frame.day))$('day').add(new Option('第 '+frame.day+' 天',frame.day));
     group(days,frame.day,index);
     for(const o of frame.commitments||[])outcomes.set(o.ref,{...o,index});
     for(const ev of frame.events){
@@ -468,19 +487,6 @@ function selectRun(id,until){
       }
     }
   }
-  $('mode').textContent=groupsOf(meta).length?initialModels(meta):meta.mode==='deepseek'?'DeepSeek · '+meta.model:
-    meta.mode==='rotation'?'Power Rotation · 脚本对照':'Baseline · 规则对照';
-  $('day').replaceChildren();
-  for(const d of days.keys())$('day').add(new Option('第 '+d+' 天',d));
-  $('resident').replaceChildren();
-  rosterId=undefined;
-  $('rosterQuery').value='';
-  $('rosterList').scrollTop=0;
-  $('request').replaceChildren();
-  $('filter').value='';
-  $('across').checked=false;tab='全部';
-  const i=until?rounds.findLastIndex(f=>stamp(f)<=stamp(until)):rounds.length-1;
-  show(Math.max(0,i));
 }
 function add(parent,tag,value,cls=''){
   const el=document.createElement(tag);
@@ -696,9 +702,10 @@ function drawDaily(){
     $('stories').replaceChildren();
     return;
   }
-  for(const i of published) $('issue').add(new Option('第 '+rounds[i].day+' 天 · 夜刊',i));
+  for(const i of navigate?[...issues].reverse():published) $('issue').add(new Option('第 '+rounds[i].day+' 天 · 夜刊',i));
+  $('issue').value=published[0];
   readIssue();
-  fold(published[0]!==cursor||datasets.length>1);
+  fold(!navigate&&(published[0]!==cursor||datasets.length>1));
 }
 const topics=['记忆与判断','人际往来','约定与分歧','资源控制',hasBasic?'居住与人口':'生存与交接'];
 const statusLabel={fulfilled:'按约完成',failed:'尝试未成',different:'执行了其他安排',absent:'无对应行动',expired:'因死亡失效',withdrawn:'本人撤回'};
@@ -1211,7 +1218,7 @@ function trace(id,back=false){
     button.onclick=()=>{
       modal.close();
       rosterId=$('resident').value=e.actor;tab='全部';$('filter').value=$('rosterQuery').value='';$('across').checked=false;
-      show(index);$('person').scrollIntoView({block:'start'});
+      show(index);navigate?.('replay');$('person').scrollIntoView({block:'start'});
     };
   }
   if(!modal.open)modal.showModal();
@@ -1351,6 +1358,7 @@ function renderCard(id){
     if(meta.autonomy)theme=aimTopic;
     toggleRoster(false);
     $('resident').dispatchEvent(new Event('change'));
+    navigate?.($('research').hidden?'replay':'social');
     ($('research').hidden?$('person'):$('research')).scrollIntoView({block:'start'});
   };
 }
@@ -1383,6 +1391,10 @@ function drawRoster(){
     add(identity,'small',id);
     row.onclick=()=>{
       select(id);
+      if(navigate){
+        $('resident').value=id;
+        page=0;research();drawPerson();drawFeed();
+      }
       if($('rosterList').classList.contains('expanded')&&window.innerWidth<=1000)
         $('residentCard').scrollIntoView({block:'nearest'});
     };
@@ -1516,6 +1528,7 @@ function show(index){
   const group=days.get(frame.day);
   $('prev').disabled=index===0;
   $('next').disabled=index===rounds.length-1;
+  $('jumpLatest').disabled=$('next').disabled;
   $('day').value=frame.day;
   $('slot').replaceChildren();
   for(const i of group) $('slot').add(new Option('截至 '+time(rounds[i]),i));
@@ -1564,8 +1577,18 @@ function show(index){
     (frame.extensions?'　工具开发 '+policy[frame.extensions]:'')+(provisioned?'　基本生活保障':'')+
     (meta.autonomy?'　自主目标':!provisioned&&meta.hunger_feedback?'　缺餐反馈':'');
   drawDaily();timeline();drawExtensions();drawAssemblies(frame);drawPerson();drawFeed();
+  if(navigate)emptyView();
 }
-$('issue').onchange=()=>{readIssue();fold(false)};
+function emptyView(){
+  const view=root.host.dataset.view;
+  $('blank').textContent=view==='daily'&&$('daily').hidden?'截至本轮还没有出版日报':
+    view==='social'&&$('research').hidden?'截至本轮没有模型决策记录':'';
+  $('blank').hidden=!$('blank').textContent;
+}
+$('issue').onchange=()=>{
+  if(navigate)show(Number($('issue').value));
+  else{readIssue();fold(false)}
+};
 $('fold').onclick=()=>fold(!$('edition').hidden);
 $('prev').onclick=()=>show(cursor-1);
 $('next').onclick=()=>show(cursor+1);
@@ -1584,6 +1607,39 @@ $('request').onchange=()=>drawFeed();
 $('filter').oninput=()=>drawFeed();
 $('more').onclick=()=>{limit+=40;drawFeed(true)};
 selectRun(0);
-toggleRoster(Boolean(meta.autonomy)||location.hash==='#residents');
+if(!navigate)toggleRoster(Boolean(meta.autonomy)||location.hash==='#residents');
+else{
+  $('jumpLatest').hidden=false;
+  $('jumpLatest').onclick=()=>show(rounds.length-1);
+}
+return {
+  append(frames){
+    const start=rounds.length;
+    rounds.push(...frames);
+    indexRounds(start);
+    $('next').disabled=$('jumpLatest').disabled=false;
+    for(const [i,f] of frames.entries()){
+      if(f.day===rounds[cursor].day)$('slot').add(new Option('截至 '+time(f),start+i));
+      if(f.slot==='night'&&f.daily)$('issue').add(new Option('第 '+f.day+' 天 · 夜刊',start+i),0);
+    }
+  },
+  open(view,id,latest){
+    if(latest)show(rounds.length-1);
+    if(id){
+      rosterId=$('resident').value=id;
+      $('rosterQuery').value='';
+      $('resident').dispatchEvent(new Event('change'));
+    }
+    toggleRoster(view==='residents');
+    if(view==='daily')fold(false);
+    emptyView();
+  }
+};
+}
+</script>
+<!-- standalone -->
+<script id="records" type="application/json">__HAVEN_DATA__</script>
+<script>
+mountReplay(document,JSON.parse(document.getElementById('records').textContent));
 </script>
 </html>

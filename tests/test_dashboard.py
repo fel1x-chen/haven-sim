@@ -66,15 +66,42 @@ class DashboardTests(TestCase):
         for person in data["people"].values():
             self.assertEqual(person["recent"], [message, person["last_action"]])
 
-    def test_http_reads_live_changes_and_rejects_remote_hosts_and_writes(self):
-        self.archive.initialize(new_world(2), self.meta)
+    def _client(self):
         httpd = self.enterContext(dashboard.server(self.path, 0))
         worker = Thread(target=httpd.serve_forever, args=(0.01,))
         worker.start()
         self.addCleanup(worker.join)
         self.addCleanup(httpd.shutdown)
         self.assertEqual(httpd.server_address[0], "127.0.0.1")
-        client = self.enterContext(closing(HTTPConnection(*httpd.server_address, timeout=3)))
+        return self.enterContext(closing(HTTPConnection(*httpd.server_address, timeout=3)))
+
+    def test_http_history_includes_only_new_settled_rounds(self):
+        w = new_world(2)
+        self.archive.initialize(w, self.meta | {"seed": 1, "population": 2})
+        client = self._client()
+
+        def get(after):
+            client.request("GET", f"/api/history?after={after}")
+            res = client.getresponse()
+            body = res.read()
+            return json.loads(body) if res.status == 200 else res.status
+
+        self.assertEqual(get(0), [None, []])
+        self.archive.finish(w, step(w))
+        self.archive.finish(w, step(w))
+        self.archive.record("R001", WAIT | {"intent": "pending draft"}, {})
+        meta, frames = get(0)
+        self.assertEqual([f["slot"] for f in frames], ["am", "pm"])
+        self.assertNotIn("port", meta["local_groups"][0])
+        self.assertNotIn("pending draft", json.dumps(frames))
+        self.assertEqual(get(1), [meta, frames[1:]])
+        self.assertEqual(get(2), [None, []])
+        for invalid in ("-1", "1.5", "0&after=1", 2**63):
+            self.assertEqual(get(invalid), 400)
+
+    def test_http_reads_live_changes_and_rejects_remote_hosts_and_writes(self):
+        self.archive.initialize(new_world(2), self.meta)
+        client = self._client()
 
         def get(method="GET", **headers):
             client.request(method, "/api/state", headers=headers)
