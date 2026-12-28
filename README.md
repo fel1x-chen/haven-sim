@@ -111,6 +111,21 @@ python -m haven report --db runs/island.db --output runs/replay.html
 
 Residents can write a private prediction (`expect`) before acting. With long-term memory on, they can compare a recent attempt with one earlier success and one failure, including the time, place and object involved. Returning to a site can bring an old attempt back to mind. Residents can record their own explanations, revise them with new evidence or try the same thing again. The replay shows predictions alongside outcomes. Learning uses the existing decision and review calls.
 
+### Private hypotheses
+
+This experiment is opt-in. Use `run --hypotheses` for a new world or enable it on a separate branch of a long-memory simulation. The branch keeps the setting when resumed.
+
+```sh
+python -m haven fork --db runs/island.db --output runs/learning.db --hypotheses
+python -m haven resume --db runs/learning.db --days 3
+```
+
+A resident can choose a recurring prediction (`hypothesis`) and describe their own explanation. They select a trigger such as a specific operation or a message, optionally narrowed by time, place or device. The outcome can be success or failure of the operation, a directed message or its absence, or a completed sale or its absence. A social prediction can name a particular person. It observes the next 24 simulated hours, excluding the triggering instant. Overlapping attempts share one observation window. An unfinished window stays pending until a signal arrives or time runs out.
+
+Residents see separate counts for earlier experiences and outcomes since the prediction, with recent examples on both sides. Only their own records count. A successful publication confirms that the text was written. A resident may keep a belief, express doubt, revise it or drop it (`reconsider`). A revision starts a new version and preserves the earlier one. None of these choices changes trust, restricts actions or schedules another model call.
+
+In **个人经历** (Personal history), open **私人假说与修正** to inspect the decisions, evidence and revisions in chronological context. The replay is for the observer. Other residents never receive this private history.
+
 ### Everyday life
 
 - **Basic needs.** Every night, adults and children receive a meal that cannot be stored or traded. Personal food stocks have no upper limit. They stay available for voluntary gifts, trades and shared reserves. Each crafted object still requires at most eight units of material and has its own storage capacity.

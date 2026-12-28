@@ -15,7 +15,7 @@ def _dataset(history, metadata):
     for frame in history:
         record = {k: frame[k] for k in ("day", "slot", "stock", "population", "lines", "events")}
         for key in ("daily", "hour", "decisions", "choices", "commitments", "extensions", "order",
-                    "assemblies", "learning", "checks", "provisioned"):
+                    "assemblies", "learning", "checks", "belief_changes", "provisioned"):
             if key in frame:
                 record[key] = frame[key]
         record["residents"] = {

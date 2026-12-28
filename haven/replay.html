@@ -766,6 +766,14 @@ for(const label of hasAims?[aimTopic,...topics]:topics){
 const inputOf=e=>rounds[references.get(e.id).index].choices?.[e.actor];
 const exampleOf=e=>e.kind==='action'?rounds[references.get(e.id).index].learning?.[e.actor]?.example:undefined;
 const checkOf=e=>e.kind==='action'?rounds[references.get(e.id).index].checks?.[e.actor]:undefined;
+const beliefChange=e=>e.kind==='action'?rounds[references.get(e.id).index].belief_changes?.[e.actor]:undefined;
+const beliefVerdict={keep:'保留',revise:'修正',drop:'放下',unsure:'存疑'};
+const signals={success:'操作成功',failure:'操作失败',contact:'收到定向消息',silence:'未收到定向消息',deal:'达成交易',no_deal:'未达成交易'};
+function criterion(h){
+  const when=[h.site&&locationName(h.site),h.hour!=null&&h.hour+' 时',h.device,h.on==='message'?'发言':types[h.on]||h.on];
+  const later=!['success','failure'].includes(h.predict);
+  return when.filter(Boolean).join(' · ')+(later?' 后 24 小时内':'')+' · '+signals[h.predict]+(h.who?' · '+nameOf(h.who):'');
+}
 function research(){
   const frames=rounds.slice(0,cursor+1);
   const usable=frames.some(f=>Object.values(f.choices||{}).some(c=>c.source==='model'));
@@ -1053,6 +1061,26 @@ function trace(id,back=false){
   }
   const expect=check?.expect||data?.expect;
   if(e.kind==='action'&&expect)add(body,'p','行动前的个人预期　'+expect,'indent');
+  const change=beliefChange(e);
+  if(e.kind==='action'&&(change||data?.beliefs)){
+    add(body,'h3','私人假说 · 决定之前');
+    for(const [ref,h] of Object.entries(data?.beliefs||{})){
+      links(body,'原判断',[ref]);
+      add(body,'p',h.idea,'indent');
+      add(body,'p','观察条件　'+criterion(h),'sub');
+      const score=([yes,no])=>yes+' 次符合，'+no+' 次不符';
+      add(body,'p','提出前 '+score(h.prior)+'　提出后 '+score(h.since)+(h.pending?'　还有观察未到期':''),'sub');
+      for(const [name,x] of [['最近相符',h.last_match],['最近不符',h.last_miss],['尚未到期',h.pending]])
+        if(x)links(body,name,[x.id,x.signal].filter(Boolean));
+    }
+    const review=change?.reconsider;
+    if(review)add(body,'p',beliefVerdict[review.verdict]+' '+review.id+'　'+review.why);
+    if(change?.hypothesis){
+      add(body,'p','提出　'+change.hypothesis.idea,'indent');
+      add(body,'p','观察条件　'+criterion(change.hypothesis),'sub');
+    }
+    add(body,'p','计数只核对选定的结果。等待或写入成功无法证明想法中的事发生过。','sub');
+  }
   if(e.goal)add(body,'p','此后的目标　'+e.goal);
   if(e.outlook)add(body,'p','看法　'+e.outlook);
   if(e.delegate)add(body,'p','委托对象　'+nameOf(e.delegate)+' · 尚需本人行动');
@@ -1460,6 +1488,18 @@ function drawPerson(){
       inspectButton(row,e.id);
       add(row,'span',r.assessment||r.goal||r.interest);
       if(r.trait)add(history,'p',traitChange(r.trait,id,references.get(e.id).index),'sub');
+    }
+  }
+  const hypotheses=prefix.filter(e=>e.actor===id&&beliefChange(e));
+  if(hypotheses.length){
+    const block=add($('profile'),'details','');
+    add(block,'summary','私人假说与修正 · '+hypotheses.length+' 条');
+    for(const e of hypotheses.toReversed()){
+      const {reconsider:r,hypothesis:h}=beliefChange(e);
+      const row=add(block,'p','第 '+e.day+' 天　');
+      inspectButton(row,e.id);
+      if(r)add(row,'span',beliefVerdict[r.verdict]+' '+r.id+'　'+r.why);
+      if(h)add(block,'div','提出　'+h.idea);
     }
   }
   const predictions=prefix.filter(e=>e.actor===id&&e.kind==='action'&&inputOf(e)?.expect);

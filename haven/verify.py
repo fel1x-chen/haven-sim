@@ -58,6 +58,8 @@ def _replay(db, through, saved, metadata, legacy):
         if legacy:
             _legacy_outcomes(expected)
             _legacy_outcomes(actual)
+        if actual.get("belief_changes") != expected.get("belief_changes"):
+            raise ValueError(f"第 {turn} 轮私人判断变更不符")
         for key, value in actual.items():
             if value != expected.get(key):
                 raise ValueError(f"第 {turn} 轮结算不符 · {key}")
@@ -73,6 +75,8 @@ def verify(path: Path) -> tuple[int, bool]:
             raise ValueError(f"第 {count} 轮后的时间或总存粮与存档不符")
         if saved.get("inquiry") and world.get("commons") != saved.get("commons"):
             raise ValueError(f"第 {count} 轮后的公开记录与存档不符")
+        if any(p.get("beliefs") != saved["residents"][rid].get("beliefs") for rid, p in world["residents"].items()):
+            raise ValueError(f"第 {count} 轮后的私人判断与存档不符")
         if saved.get("provisioned") and any(
                 (r["home"], r["food"]) != (saved["residents"][rid]["home"], saved["residents"][rid]["food"])
                 for rid, r in world["residents"].items()):
@@ -80,11 +84,15 @@ def verify(path: Path) -> tuple[int, bool]:
         return count, legacy
 
 
-def fork(path: Path, output: Path, turn: int | None = None) -> int:
+def fork(path: Path, output: Path, turn: int | None = None, *, hypotheses=False) -> int:
     """Start an independent archive immediately after a settled turn."""
     if output.exists():
         raise FileExistsError(output)
     with _snapshot(path) as (db, last, world, metadata, legacy):
+        if hypotheses:
+            if not (metadata.get("autonomy") and world.get("learning") and world.get("long_memory", True)):
+                raise ValueError("--hypotheses 需要自主决策和长期记忆的存档。")
+            metadata["hypotheses"] = True
         if turn is None:
             turn = last
         if not 1 <= turn <= last:

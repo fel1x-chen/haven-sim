@@ -3,7 +3,7 @@
 from copy import deepcopy
 from random import Random
 
-from . import agreements, commons, exchange, extensions, mind, objects, skills, timing
+from . import agreements, beliefs, commons, exchange, extensions, mind, objects, skills, timing
 from .population import active_ids, end_day
 from .settlement import farms, settle, sites
 
@@ -76,6 +76,7 @@ def observation(world: dict, actor: str, *, distinct=True) -> dict:
     view.update(mind.recall(world, actor, view["nearby"], legacy=not distinct))
     if world.get("learning") and world.get("long_memory", True) and view.get("results"):
         view["feedback"] = mind.feedback(person, actor, view["hour"])
+        view["beliefs"] = beliefs.visible(world, actor)
     if not world.get("provisioned") and not person["food"]:
         actions = [e for e in view["memory"] if e["kind"] == "action" and e["actor"] == actor]
         view["outcome"] = {
@@ -220,6 +221,7 @@ def resolve(world: dict, intents: dict, seed: int, *, distinct=True) -> dict:
     decisions = intents
     views = {rid: observation(world, rid, distinct=distinct) for rid, intent in decisions.items()
              if "reflection" in intent or "learn_from" in intent or "check" in intent
+             or "hypothesis" in intent or "reconsider" in intent
              or (world.get("inquiry") and isinstance(intent.get("action"), dict)
                  and intent["action"].get("type") == "record" and intent["action"].get("operation") in ("create", "write"))
              or isinstance(intent.get("message"), dict) and "source" in intent["message"]}
@@ -303,11 +305,15 @@ def resolve(world: dict, intents: dict, seed: int, *, distinct=True) -> dict:
         commons.retire(world, events)
 
     checks = {}
+    changes = {}
     for i, event in enumerate(events, first_id):
         event["id"] = f"E{i}"
-        if world.get("inquiry") and event["kind"] == "action":
+        if event["kind"] == "action":
             actor = event["actor"]
             intent = decisions[actor]
+            if "hypothesis" in intent or "reconsider" in intent:
+                changes[actor] = beliefs.register(people[actor], intent, event, views[actor])
+        if world.get("inquiry") and event["kind"] == "action":
             if (event["ok"] and event["action"] == "record"
                     and event["details"]["operation"] in ("create", "write")):
                 commons.publish(world, event, views[actor], intent["action"].get("source"))
@@ -338,6 +344,7 @@ def resolve(world: dict, intents: dict, seed: int, *, distinct=True) -> dict:
         **({"distinct_records": True} if distinct else {}),
         "commitments": outcomes,
         **({"checks": deepcopy(checks)} if world.get("inquiry") else {}),
+        **({"belief_changes": changes} if changes else {}),
         **({"learning": lessons} if lessons else {}),
         **({"assemblies": deepcopy(world["assemblies"])} if "assemblies" in world else {}),
         "events": updates + deepcopy(events), "lines": world["lines"].copy(),

@@ -4,6 +4,8 @@ from collections import Counter
 from copy import deepcopy
 from itertools import chain
 
+from . import beliefs
+
 
 def review_reason(view):
     """Revisit an aim at a decision, never advance the clock or pick an action."""
@@ -406,11 +408,7 @@ def feedback(person, actor, hour):
     for e in chain(person.get("episodes", []), person["memory"]):
         if (e["kind"] == "action" and e["actor"] == actor and e["site"] == latest["site"]
                 and _method(e) == target):
-            device = None
-            if e["action"] in ("harvest", "route", "use", "invoke"):
-                device = e.get("attempt", {}).get("device", e["details"].get("device"))
-            if e["ok"] and e["action"] in ("harvest", "route"):
-                device = e["site"] if e["action"] == "harvest" else "switch"
+            _, device = beliefs.operation(e)
             result = conditions.setdefault((e["hour"], device), Counter())
             result["ok" if e["ok"] else e["reason"]] += 1
         if e["kind"] in ("say", "respond") and e["actor"] == actor:
@@ -640,6 +638,8 @@ def audit(view):
         result["practice"] = view["practice"]
     if "feedback" in view:
         result["feedback"] = view["feedback"]
+    if view.get("beliefs"):
+        result["beliefs"] = view["beliefs"]
     for field in ("onsite", "proof"):
         ids = [e[field]["id"] for key in ("memory", "experiences", "reminders", "bulletin")
                for e in view.get(key, []) if field in e]

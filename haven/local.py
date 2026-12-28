@@ -1,6 +1,6 @@
 """Constrain a local decoder to the wire format. Settlement stays in the engine."""
 
-from . import mind
+from . import beliefs, mind
 
 
 def _object(required, **optional):
@@ -86,6 +86,16 @@ def _action(view):
             action("build", operation={"const": "dismantle"}, id=text),
         ])
     future = _object(core, intent=text, **options)
+    private = {}
+    if "beliefs" in view:
+        if view["beliefs"]:
+            review = _object({"id": {"enum": list(view["beliefs"])},
+                              "verdict": {"enum": list(beliefs.VERDICTS)}, "why": note})
+            private["reconsider"] = {"anyOf": [review, {"type": "null"}]}
+        rule = _object(
+            {"idea": note, "on": keyword, "predict": {"enum": list(beliefs.PREDICTIONS)}},
+            site=site, hour={"type": "integer", "minimum": 0, "maximum": 23}, device=keyword, who=keyword)
+        private["hypothesis"] = {"anyOf": [rule, {"type": "null"}]}
     if view.get("inquiry"):
         claims = [k for k, record in records.items() if mind.statement(record)]
         if claims:
@@ -96,7 +106,7 @@ def _action(view):
             options["learn_from"] = {"enum": examples}
     reflection = _object({"note": note}, outlook=note, ref=text, about=text, revises=text,
                          trust={"enum": [-1, 0, 1]})
-    return _object({"intent": text, **core}, **options,
+    return _object({**private, "intent": text, **core}, **options,
                    plan={"type": "array", "items": future, "maxItems": 6},
                    after=number | {"minimum": 1, "maximum": 168}, watch=text, watch_board=keyword,
                    repeat=number | {"minimum": 0, "maximum": 30},

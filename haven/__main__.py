@@ -31,6 +31,8 @@ def _parser():
     export = commands.add_parser("report", help="离线导出既有回放")
     check = commands.add_parser("verify", help="离线重放已存决策并逐轮核对结算，仅读取存档")
     branch = commands.add_parser("fork", help="复制已结算历史，创建独立世界")
+    for command in (run, branch):
+        command.add_argument("--hypotheses", action="store_true", help="实验模式，允许自拟跨日预测及修正，需要长期记忆")
     branch.add_argument("--output", type=Path, required=True, help="新存档路径")
     branch.add_argument("--turn", type=_positive, help="截至指定结算轮次，默认最后一轮")
     residents = commands.add_parser("residents", help="只读查看最近结算后的居民、模型和个人属性")
@@ -182,7 +184,7 @@ def main(argv=None):
                 parser.error("端口须在 1–65535 内。")
             return dashboard.serve(args.db, args.port)
         if args.command == "fork":
-            turn = fork(args.db, output, args.turn)
+            turn = fork(args.db, output, args.turn, hypotheses=args.hypotheses)
             print(f"独立存档 {output} · 截至第 {turn} 轮")
             return
         if args.command == "verify":
@@ -192,11 +194,15 @@ def main(argv=None):
                 print("旧版存档核对行动与交流，私人反思不核对内容与结果。居民状态仅比对生死、年龄、地点、粮食和体力。")
             return
         if create:
+            if args.hypotheses and (args.baseline or args.memory != "long"):
+                parser.error("--hypotheses 需要模型决策和长期记忆。")
             metadata = {
                 "mode": "baseline" if args.baseline else "deepseek",
                 "model": "rules" if args.baseline else brains.MODEL,
                 "population": args.population, "seed": args.seed, "thinking": args.thinking,
             }
+            if args.hypotheses:
+                metadata["hypotheses"] = True
             if args.local_model:
                 counts = args.local_count or [args.population]
                 ports = args.local_port or [8080]

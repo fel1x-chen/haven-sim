@@ -98,6 +98,8 @@ def _decisions(archive, world, metadata, workers, policy):
             intent["_input"] = {"source": "baseline"}
         else:
             view = engine.observation(world, actor, distinct=distinct)
+            if not metadata.get("hypotheses"):
+                view.pop("beliefs", None)
             routine = view.get("routines", {}).get(world["slot"])
             if (routine and actor not in reviews and not mind.review_reason(view)
                     and not view.keys() & {"wake", "lookup", "recall"}):
